@@ -162,9 +162,9 @@ export default function SeriesDrawer({
         <div className="sd-head-main">
           <h2>{detail?.series_title || seriesTitle || t('正在读取…')}</h2>
           {detail && <p className="sd-sub">
-            {t('共 ')}{t(detail.episodes.length)}{t(' 集')}
-            {completed > 0 && <> · {t('已下载 ')}<b>{t(completed)}</b>{t(' 集')}</>}
-            {locked > 0 && <> · {t('锁定 ')}{t(locked)}{t(' 集')}</>}
+            {t('共 {0} 集', [detail.episodes.length])}
+            {completed > 0 && <> · {t('已下载 {0} 集', [completed])}</>}
+            {locked > 0 && <> · {t('锁定 {0} 集', [locked])}</>}
           </p>}
         </div>
         <button className="sd-close" type="button" onClick={() => onClose?.()} aria-label={t('关闭')}><X size={18} /></button>
@@ -195,7 +195,7 @@ export default function SeriesDrawer({
             <button className="btn-chip" type="button" onClick={() => setSelected(new Set(detail.episodes.filter(ep => !ep.locked && ep.vid_index <= 30).map(ep => ep.vid_index)))}>{t('前30集')}</button>
             <button className="btn-chip" type="button" onClick={() => setSelected(new Set(detail.episodes.filter(ep => !ep.locked).map(ep => ep.vid_index)))}>{t('全选')}</button>
             <button className="btn-chip" type="button" onClick={() => setSelected(new Set())}>{t('清空')}</button>
-            <span className="sd-picked">{t('已选 ')}{t(selected.size)}{t(' 集')}</span>
+            <span className="sd-picked">{t('已选 {0} 集', [selected.size])}</span>
           </div>
           <div className="sd-eps">
             {detail.episodes.map(ep => (
@@ -204,8 +204,8 @@ export default function SeriesDrawer({
                 type="button"
                 disabled={ep.locked === true}
                 aria-pressed={selected.has(ep.vid_index)}
-                aria-label={ep.locked ? t(`第 ${ep.vid_index} 集，需在来源平台解锁`) : t(`第 ${ep.vid_index} 集`)}
-                title={ep.locked ? t('需在来源平台解锁') : (ep.title || t(`第 ${ep.vid_index} 集`))}
+                aria-label={ep.locked ? t('第 {0} 集，需在来源平台解锁', [ep.vid_index]) : t('第 {0} 集', [ep.vid_index])}
+                title={ep.locked ? t('需在来源平台解锁') : (ep.title || t('第 {0} 集', [ep.vid_index]))}
                 className={`ep-chip ep-${ep.status} ${selected.has(ep.vid_index) ? 'ep-picked' : ''}`}
                 onClick={() => toggle(ep.vid_index)}
                 onDoubleClick={() => { if (!ep.locked) play(ep.vid_index); }}
@@ -227,7 +227,7 @@ export default function SeriesDrawer({
         <div className="sd-foot-right">
           <span className="sd-hint">{t('双击集数可直接播放')}</span>
           <button className="btn btn-primary" type="button" disabled={submitting || loading || !!error || !selected.size} onClick={download}>
-            <Download size={15} />{t(submitting ? '正在入队…' : `下载选中 (${selected.size})`)}
+            <Download size={15} />{submitting ? t('正在入队…') : t('下载选中 ({0})', [selected.size])}
           </button>
         </div>
       </footer>

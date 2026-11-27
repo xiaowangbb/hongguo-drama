@@ -25,7 +25,6 @@ export default function AccountManagement({ active = true }) {
   const [favoriteLimit, setFavoriteLimit] = useState(FAVORITE_PAGE);
   const [drawer, setDrawer] = useState(null);
   const [toast, setToast] = useState(null);
-  const historyLimit = useRef(FAVORITE_PAGE);
   const request = useRef(0);
   const historyRequest = useRef(0);
   const favoritesRequest = useRef(0);
@@ -33,9 +32,9 @@ export default function AccountManagement({ active = true }) {
   const pollTimer = useRef(null);
   const visibleRows = rows.filter(row => !query.trim() || row.series_title.includes(query.trim()));
   const visibleFavorites = favorites.filter(row => !favoriteQuery.trim() || row.series_title.includes(favoriteQuery.trim()));
-  // 搜索时结果通常很少，无需分批；只有未筛选的长列表才切片。
+  // 只有收藏夹需要分批：官方收藏可达近千部。观看记录上游上限 50 条，不分批。
+  // 搜索时结果通常很少，同样不分批。
   const shownFavorites = favoriteQuery.trim() ? visibleFavorites : visibleFavorites.slice(0, favoriteLimit);
-  const shownRows = query.trim() ? visibleRows : visibleRows.slice(0, historyLimit.current);
   const showToast = (text, type = 'info') => {
     setToast({ text, type });
     window.setTimeout(() => setToast(null), 3200);
@@ -298,7 +297,7 @@ export default function AccountManagement({ active = true }) {
             {!favoriteQuery.trim() && visibleFavorites.length > favoriteLimit && (
               <div className="account-load-more">
                 <button className="btn btn-outline btn-sm" type="button" onClick={() => setFavoriteLimit(value => value + FAVORITE_PAGE)}>
-                  {t(`再加载 ${FAVORITE_PAGE} 部（已显示 ${shownFavorites.length} / ${visibleFavorites.length}）`)}
+                  {t('再加载 {0} 部（已显示 {1} / {2}）', [FAVORITE_PAGE, shownFavorites.length, visibleFavorites.length])}
                 </button>
               </div>
             )}
