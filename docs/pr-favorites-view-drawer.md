@@ -85,6 +85,44 @@ feat(account): 收藏夹支持「查看」分集抽屉，可选集与批量下�
 | `src/components/__tests__/series-drawer.test.mjs` | 新增，5 项组件测试 |
 | `src/components/__tests__/account-layout.test.mjs` | 新增，3 项样式回归测试 |
 
+### 顺带修复的两处既有问题
+
+本 PR 主体是收藏页，但实现过程中发现两个与新增代码直接相关的问题，一并修了。两处都**不改变中文界面的任何可见行为**，但既然碰在同一批文件里，单独拆 PR 反而增加 review 负担，故在此如实说明。
+
+#### 1. 拼接式 i18n 在英文下语序错误
+
+`SeriesDrawer` 初版的统计行用的是分段翻译：
+
+```js
+{t('共 ')}{t(detail.episodes.length)}{t(' 集')}
+```
+
+`t()` 是按整句查表的，分段拼接在英文下会拼出 `Total 60 episodes` 之外的错乱语序（例如把中文的「共…集」顺序直接映射到英文）。同样问题出现在「已下载 / 锁定 / 已选」以及 `第 ${n} 集` 这类模板字符串上——模板字符串经过插值后**永远匹配不到词条表**，等于英文界面里全是中文。
+
+统一改为项目既有的占位符写法（`Browse.jsx`、`Player.jsx` 等处均如此）：
+
+```js
+{t('共 {0} 集', [detail.episodes.length])}
+{t('第 {0} 集', [ep.vid_index])}
+```
+
+共 6 处：总集数、已下载、锁定、已选、集数 aria-label/title、「下载选中 (n)」，另加 `en.json` 15 条对应词条。
+
+#### 2. 观看记录被一个永不变化的切片静默截断
+
+`AccountManagement.jsx` 里原本有：
+
+```js
+const historyLimit = useRef(FAVORITE_PAGE);   // 80，此后从不更新
+const shownRows = query.trim() ? visibleRows : visibleRows.slice(0, historyLimit.current);
+```
+
+`shownRows` 计算了却**从未被使用**（渲染一直用 `visibleRows`），属于死代码。但它是按观看记录切片写的，语义上表达「观看记录最多显示 80 条」，而变量本身冻结在 80、既不随滚动增加也不随数据变化。
+
+当前上游观看记录上限是 50 条（`account-session.js` 里 `.slice(0, 50)`），所以**现在没有任何实际影响**。隐患在于：一旦上游放宽这个上限，它就会静默吞掉多余的记录，而且不会报错。
+
+本 PR 已移除该变量与死代码，保留原渲染路径 `visibleRows`。同时把注释改为只解释收藏夹为何分批，避免后来者误以为观看记录也做了分页。
+
 ### 一处需要说明的样式细节
 
 新增按钮时踩到过选择器特异性问题：既有规则
@@ -123,7 +161,9 @@ node --test src/components/__tests__/account-layout.test.mjs  → 3 tests, 3 pas
 - 未登录、空收藏、搜不到结果时行为与现状一致
 - 不涉及存储格式变更
 - 不新增 IPC、不改 preload
-- 发现页与观看记录路径零改动
+- 发现页零改动
+- 观看记录：**渲染路径保持 `visibleRows` 不变**，仅移除了未使用的 `historyLimit` 死代码，无可见行为变化（见上文「顺带修复的两处既有问题」）
+- 中文界面文案无变化；仅英文界面的统计行与集数标签从错乱/未翻译变为正确译文
 
 ### 未做
 
@@ -137,7 +177,7 @@ node --test src/components/__tests__/account-layout.test.mjs  → 3 tests, 3 pas
 
 - [x] 基线为上游 `main` = `e25d14b`（8.5）
 - [x] 不含本地定制改动：`preload.js`（封面解密协议）、`README.md`（本地通报）、`hongguo.js`（第三方源分流、超时修复）均已排除
-- [x] 排除观看记录的死代码改动（`historyLimit` 曾错误影响观看记录切片，已回退）
+- [x] 两处顺带修复已如实写进正文（i18n 占位符、`historyLimit` 死代码），未隐藏
 - [x] 新增文案全部走 `t()` 占位符，未用模板字符串拼接（英文语序正确）
 - [x] 组件测试 8 项全绿
 - [ ] 已在最终包内实测「查看」抽屉可正常打开分集并下载
