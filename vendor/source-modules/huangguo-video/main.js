@@ -71,6 +71,36 @@ function mapString(row, ...keys) {
   return "";
 }
 
+/**
+ * 把来源给的评分归一成 0–10 的字符串，供卡片角标与排序使用。
+ *
+ * 各镜像的评分口径并不统一：多数是 10 分制（9.2 / "9.2" / "9.2分"），
+ * 也有百分制（92 / "92%"），偶尔带"分"、"人评分"之类后缀。
+ * 这里只输出规范化的十进制度数，无法识别时返回空串（界面就不显示角标）。
+ */
+function normalizeScore(value) {
+  const text = String(value == null ? "" : value).trim();
+  if (text === "") {
+    return "";
+  }
+  const match = text.match(/\d+(?:\.\d+)?/);
+  if (!match) {
+    return "";
+  }
+  let score = Number(match[0]);
+  if (!Number.isFinite(score) || score <= 0) {
+    return "";
+  }
+  // 百分制折算到 10 分制；"92%" 与裸 92 都按百分制处理。
+  if (/%/.test(text) || score > 10) {
+    score = score / 10;
+  }
+  if (score > 10) {
+    return "";
+  }
+  return (Math.round(score * 10) / 10).toFixed(1);
+}
+
 function mapStringSlice(row, ...keys) {
   const found = [];
   const add = (text) => {
@@ -418,6 +448,13 @@ function dramaFromMap(row, pageUrl, category) {
   }
   const viewKeys = ["views", "view_count", "viewCount", "view_num", "viewNum", "views_text", "view_count_text", "play_count", "playCount", "play_num", "playNum", "play_count_text", "hits", "hit_count", "plays", "play"];
   const dateKeys = ["onlineDate", "online_date", "online_time", "onlineTime", "publish_date", "publishDate", "publish_time", "publishTime", "release_date", "releaseDate"];
+  // 评分字段在各镜像间命名不统一：官方 JSON 用过 score / rating，站点改版后又出现过
+  // vod_score（苹果 CMS 系字段）、douban_score、avg_score 等。mapString 会把数字与
+  // 字符串都归一成字符串，因此这里只需把可能的名字都列全，取第一个非空值。
+  const scoreKeys = [
+    "score", "rating", "vod_score", "douban_score", "douban_rating",
+    "avg_score", "average_score", "rating_score", "star", "grade", "mark",
+  ];
   const drama = {
     id: host.dramaId(sourceId),
     source: host.source,
@@ -433,7 +470,7 @@ function dramaFromMap(row, pageUrl, category) {
     categoryName: category,
     channelName: channel,
     remark,
-    score: firstNonEmpty(mapString(row, "score"), mapString(row, "rating")),
+    score: normalizeScore(firstNonEmpty(...scoreKeys.map((key) => mapString(row, key)))),
     views: normalizeViews(firstNonEmpty(...viewKeys.map((key) => mapString(row, key)))),
     onlineDate: releaseDate(firstNonEmpty(...dateKeys.map((key) => mapString(row, key)))),
     releaseStatus: status,

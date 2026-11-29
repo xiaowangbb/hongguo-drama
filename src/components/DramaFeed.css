@@ -5,11 +5,27 @@
 .drama-feed .source-control select { width: auto; min-width: 112px; }
 .drama-feed-categories { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 24px; padding-bottom: 18px; border-bottom: 1px solid var(--border-default); }
 .drama-feed-categories .drama-random-tab { margin-left: 24px; }
+/* 分类栏靠 space-between 分布，靠左的标签与靠右的「摇一摇」之间天然有空隙。
+   排序按钮是「摇一摇」的邻居，必须紧跟其后，否则会被推到行末、跟来源标签
+   隔开半个屏幕，看起来像另一组东西。margin-right:auto 把它之后的空间吃掉。 */
+.drama-feed-categories .drama-sort-score { margin-left: 8px; margin-right: auto; }
 .drama-feed-list-meta { display: flex; justify-content: space-between; gap: 12px; margin: 16px 0; color: var(--text-secondary); font-size: 12px; }
 .drama-feed-list-meta > span { font-size: 11px; }
 .drama-feed-feature { display: flex; align-items: center; gap: 32px; padding: 26px; border-radius: 14px; background: var(--bg-card); }
-.drama-poster { width: 192px; aspect-ratio: 3 / 4; flex-shrink: 0; overflow: hidden; border-radius: 12px; background: var(--bg-inset); }
+.drama-poster { width: 192px; aspect-ratio: 3 / 4; flex-shrink: 0; overflow: hidden; border-radius: 12px; background: var(--bg-inset); position: relative; }
 .drama-poster img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* 来源评分角标：封面右上角。深底 + 半透明黑保证浅色封面上也清晰可读；
+   数字用 tabular-nums 避免 9.0 与 10.0 宽度跳动。 */
+.drama-poster-score {
+  position: absolute; top: 8px; right: 8px; z-index: 1;
+  min-width: 30px; padding: 3px 7px;
+  border-radius: 7px; background: rgba(0, 0, 0, .72);
+  color: #ffca45; font-size: 12px; font-weight: 600; line-height: 1.25;
+  text-align: center; font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(3px);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .35);
+  pointer-events: none;
+}
 .drama-poster-fallback { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; gap: 10px; color: var(--text-secondary); font-size: 11px; }
 .drama-feed-copy { min-width: 0; flex: 1; }
 .drama-feed-copy h3 { margin: 9px 0 12px; font-size: 28px; line-height: 1.4; letter-spacing: -.025em; overflow-wrap: anywhere; text-wrap: balance; }

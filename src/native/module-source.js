@@ -183,6 +183,13 @@ function toSeries(source, drama) {
   const title = plain(drama.title || drama.name);
   if (!title) return null;
   const tags = Array.isArray(drama.tags) ? drama.tags.map(plain).filter(Boolean).slice(0, 4) : [];
+  // 评分只在来源确实给出时透传，且必须是 0–10 的数字。
+  // 这里再校验一次是因为第三方源脚本是外部的，不能假定它已经归一化好；
+  // 校验不过就整条丢弃，界面据此不显示角标，避免出现 "NaN" 或 100 分制。
+  const scoreValue = Number(drama.score);
+  const score = Number.isFinite(scoreValue) && scoreValue > 0 && scoreValue <= 10
+    ? Math.round(scoreValue * 10) / 10
+    : null;
   return {
     series_id: encodeSeries(source.id, raw),
     series_title: title,
@@ -192,6 +199,7 @@ function toSeries(source, drama) {
     description: plain(drama.intro || drama.desc || drama.description),
     episode_count: Number(drama.totalEpisode || drama.episodeCount || drama.total) || 0,
     tags,
+    score,
     source: `${PREFIX}:${source.id}`,
     url: '',
   };

@@ -6,13 +6,20 @@ import { mediaSourceLabel } from './mediaSourcesModel.mjs';
 import { loadRandomPool, pickRandomDrama, playRecommendedDrama } from './randomDramaModel.mjs';
 import './RandomDrama.css';
 
-export function DramaPoster({ item, className = '' }) {
+// showScore 默认关闭：同一组件也用在「接下来看看」那种 46px 小图上，
+// 小图放不下角标，只有大图才需要显示来源评分。
+export function DramaPoster({ item, className = '', showScore = false }) {
   useLanguage();
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [item?.cover]);
+  // 评分由桥接层校验过（0–10 的数字），这里只做展示层兜底。
+  const score = showScore && Number.isFinite(Number(item?.score)) && Number(item.score) > 0
+    ? Number(item.score).toFixed(1)
+    : '';
   return <div className={`drama-poster ${className}`}>
     {item?.cover && !failed ? <img key={`${item.series_id}:${item.cover}`} src={item.cover} alt={t(`${item.series_title}海报`)} onError={() => setFailed(true)} />
       : <div className="drama-poster-fallback"><Film size={36} /><span>{t("暂无海报")}</span></div>}
+    {score && <span className="drama-poster-score" title={t('来源评分 {0}', [score])} aria-label={t('来源评分 {0}', [score])}>{score}</span>}
   </div>;
 }
 

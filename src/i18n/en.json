@@ -1391,5 +1391,9 @@
   "双击集数可直接播放": "Double-click an episode to play it",
   "下载选中 ({0})": "Download selected ({0})",
   "正在入队…": "Queueing…",
-  "再加载 {0} 部（已显示 {1} / {2}）": "Load {0} more (showing {1} / {2})"
+  "再加载 {0} 部（已显示 {1} / {2}）": "Load {0} more (showing {1} / {2})",
+  "按评分排序": "Sort by rating",
+  "评分↓ 已排序": "Rating ↓ sorted",
+  "按来源评分从高到低排列": "Sort by source rating, highest first",
+  "来源评分 {0}": "Source rating {0}"
 }
