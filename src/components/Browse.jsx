@@ -65,6 +65,8 @@ function Browse({ onNavigate, active = true }) {
   const [genre, setGenre] = useState('');
   const [page, setPage] = useState(1);
   const [completion, setCompletion] = useState('all');
+  // 按来源评分排序（仅第三方来源、且本页确实有评分时可用）
+  const [sortByScore, setSortByScore] = useState(false);
 
   const [results, setResults] = useState([]);
   const [meta, setMeta] = useState({ total: 0, totalPages: 0, genres: [] });
@@ -542,7 +544,29 @@ function Browse({ onNavigate, active = true }) {
 
   useDialogKeyboard(active && (!!detail || detailLoading), closeDetail, '.browse-drawer');
 
-  const visibleResults = completion === 'all' ? results : results.filter((item) => item.completion_status === completion);
+// 先按剧集状态筛选，再按评分排序（排序不改变 results 本身，只影响展示顺序）。
+  const filteredResults = completion === 'all' ? results : results.filter((item) => item.completion_status === completion);
+  // 只有来源确实给了评分才提供排序；热播榜（hot-* 分类）保持官方热度顺序，
+  // 叠一层评分排序会让「榜单第 N 名」与展示顺序自相矛盾。
+  const isRankingCategory = source === 'hongguo' && String(category).startsWith('hot-');
+  const scoreOf = (item) => {
+    const value = Number(item?.score);
+    return Number.isFinite(value) && value > 0 && value <= 10 ? value : 0;
+  };
+  const scoreAvailable = !isRankingCategory && filteredResults.some((item) => scoreOf(item) > 0);
+  const visibleResults = useMemo(() => {
+    if (!sortByScore || !scoreAvailable) return filteredResults;
+    // 稳定排序：同分保持来源原顺序，无评分的排在最后而不是当 0 混进中间。
+    return filteredResults
+      .map((item, pos) => ({ item, pos, score: scoreOf(item) }))
+      .sort((a, b) => {
+        if (a.score !== b.score) return b.score - a.score;
+        return a.pos - b.pos;
+      })
+      .map((entry) => entry.item);
+  }, [filteredResults, sortByScore, scoreAvailable]);
+  // 来源或分类切换后评分数据可能整体变化，排序意图不跟着延续。
+  useEffect(() => { setSortByScore(false); }, [source, category, genre, page]);
   // Keep the label and navigation anchored to the cards that actually loaded.
   const displayedPage = meta.page || page;
   const totalPages = meta.totalPages || 0;
@@ -639,6 +663,19 @@ function Browse({ onNavigate, active = true }) {
         </select>
         <span id="browse-completion-hint">{t("仅筛选当前页；状态未注明的剧集只在“全部”显示。")}</span>
         {completion !== 'all' && <span role="status">{t("本页 ")}{t(visibleResults.length)} / {t(results.length)}{t(" 部")}</span>}
+        {/* 评分排序：本页确实有评分时才出现，否则整颗按钮不渲染
+            （渲染成禁用态会让用户点不动又不知道原因）。 */}
+        {scoreAvailable && (
+          <button
+            type="button"
+            className={`browse-sort-score ${sortByScore ? 'active' : ''}`}
+            aria-pressed={sortByScore}
+            title={t('按来源评分从高到低排列')}
+            onClick={() => setSortByScore((value) => !value)}
+          >
+            {t(sortByScore ? '评分↓ 已排序' : '按评分排序')}
+          </button>
+        )}
       </div>
       {mobile && <p className="browse-source-note">{t("再点分类或题材可换一批；热播榜保持来源热度顺序。App与官网片单可能不同。")}</p>}
       </FilterContainer>
@@ -668,6 +705,13 @@ function Browse({ onNavigate, active = true }) {
               >
                 <div className="browse-cover">
                   {item.rank > 0 && <span className="browse-rank-badge">{t("榜单第 {0} 名", [item.rank])}</span>}
+                  {/* 评分放左上角：右上角已被下载角标占用（绿色 N/M），
+                      而榜单角标也在左上，因此评分用 stacked 类名往下让位。 */}
+                  {scoreOf(item) > 0 && (
+                    <span className={`browse-score-badge ${item.rank > 0 ? 'is-stacked' : ''}`} title={t('来源评分 {0}', [scoreOf(item).toFixed(1)])} aria-label={t('来源评分 {0}', [scoreOf(item).toFixed(1)])}>
+                      {scoreOf(item).toFixed(1)}
+                    </span>
+                  )}
                   {item.cover ? (
                     <img src={item.cover} alt={item.series_title} loading="lazy" />
                   ) : (

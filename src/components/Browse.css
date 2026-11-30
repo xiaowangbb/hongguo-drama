@@ -23,6 +23,20 @@
 .browse-card:hover .browse-cover img { transform: scale(1.035); }
 .browse-ep-badge { position: absolute; bottom: 9px; left: 9px; font-size: 11px; color: white; background: #1e1d1bbf; padding: 3px 7px; border-radius: 5px; z-index: 2; }
 .browse-rank-badge { position: absolute; top: 9px; left: 9px; padding: 4px 7px; border-radius: 5px; background: var(--bg-card); color: var(--text-primary); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; z-index: 2; }
+/* 来源评分角标：放左上角，因为右上角已被「已下载 N/M」的绿色角标占用。
+   左上角同时可能已有「榜单第 N 名」，默认让到下方（is-stacked），两者不重叠。
+   深底 + 金色数字保证浅色封面上也能读；tabular-nums 防 9.0/10.0 宽度跳动。 */
+.browse-score-badge {
+  position: absolute; top: 9px; left: 9px; z-index: 2;
+  min-width: 26px; padding: 4px 6px; border-radius: 5px;
+  background: rgba(0, 0, 0, .74); color: #ffca45;
+  font-size: 11px; font-weight: 600; line-height: 1.2; text-align: center;
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(3px);
+  pointer-events: none;
+}
+/* 有榜单角标时，评分排在它下面（榜单角标高度约 23px + 6px 间距） */
+.browse-score-badge.is-stacked { top: 38px; }
 .browse-card-heat { margin-top: 4px; color: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
 .browse-dl-badge { position: absolute; right: 8px; top: 8px; display: inline-flex; align-items: center; gap: 4px; background: #2d664feb; color: white; padding: 3px 7px; border-radius: 5px; font-size: 10px; z-index: 2; }
 .browse-hover { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; background: #211b1745; transition: opacity .18s; }
@@ -69,6 +83,16 @@
 .browse-completion-filter label { color: var(--text-primary); font-weight: 500; }
 .browse-completion-filter select { flex: 0 0 110px; height: 34px; padding-block: 5px; }
 .browse-completion-filter > span { line-height: 1.7; }
+/* 评分排序按钮：跟「剧集状态」同一行，风格对齐 genre-chip。
+   不用 margin-left:auto —— 这一行的提示文字本身较长，把按钮推到行末会
+   与提示隔开一大段空白，看起来像另一个控件组；紧跟提示更自然。 */
+.browse-sort-score {
+  padding: 6px 12px; border: 1px solid var(--border-default);
+  border-radius: 6px; background: transparent; color: var(--text-secondary);
+  font-size: 12px; cursor: pointer; white-space: nowrap;
+}
+.browse-sort-score:hover { background: var(--bg-inset); color: var(--text-primary); }
+.browse-sort-score.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
 .browse-completion-label { color: var(--text-secondary); font-size: 11px; margin-top: 4px; }
 .browse-filter-empty { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 40px 16px; text-align: center; color: var(--text-secondary); }
 

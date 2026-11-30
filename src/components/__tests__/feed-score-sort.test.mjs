@@ -132,3 +132,41 @@ test('红果热播榜不提供评分排序（榜单本身已有官方顺序）',
   const source = fs.readFileSync(new URL('../DramaFeed.jsx', import.meta.url), 'utf8');
   assert.match(source, /scoreAvailable\s*=\s*!ranking/, '评分排序必须排除红果榜单');
 });
+// ===== 发现短剧（Browse.jsx）的评分角标与排序 =====
+// 与 DramaFeed（热播推荐）是两套实现，这里单独固化 Browse 的约定。
+
+const browseSource = () => fs.readFileSync(new URL('../Browse.jsx', import.meta.url), 'utf8');
+const browseCss = () => fs.readFileSync(new URL('../Browse.css', import.meta.url), 'utf8');
+
+test('发现短剧的评分角标放左上角，且与榜单角标垂直堆叠', () => {
+  const source = browseSource();
+  assert.match(source, /browse-score-badge/, '卡片应有评分角标');
+  // 关键：右上角已被「已下载 N/M」占用，评分必须走左上
+  assert.doesNotMatch(source, /browse-score-badge[^}]*right:/, '评分角标不能放右上（与下载角标冲突）');
+
+  const css = browseCss();
+  const badgeRule = css.match(/\.browse-score-badge\s*\{([^}]*)\}/);
+  assert.ok(badgeRule, '应有 .browse-score-badge 样式');
+  assert.match(badgeRule[1], /left:\s*9px/, '评分角标定位在左侧');
+  assert.doesNotMatch(badgeRule[1], /right:/, '基础规则不应有 right 定位');
+
+  // 有榜单角标时往下让位
+  assert.match(css, /\.browse-score-badge\.is-stacked\s*\{[^}]*top:\s*3[0-9]px/,
+    'is-stacked 应把评分下移，避开「榜单第 N 名」');
+  assert.match(source, /item\.rank > 0 \? 'is-stacked' : ''/, '有榜单时才加 is-stacked');
+});
+
+test('发现短剧的排序：无评分置后、同分稳定、不写回 results', () => {
+  const source = browseSource();
+  assert.match(source, /const filteredResults =/, '排序前应先按剧集状态筛选');
+  assert.match(source, /const scoreAvailable =/);
+  assert.doesNotMatch(source, /setResults\(\s*visibleResults\s*\)/, '排序是展示层行为，不能污染 results');
+  // 稳定排序：同分时用原始下标保序
+  assert.match(source, /return a\.pos - b\.pos/, '同分应保持来源原顺序');
+});
+
+test('发现短剧的热播榜不提供评分排序', () => {
+  const source = browseSource();
+  assert.match(source, /isRankingCategory/, '应有热播榜判断');
+  assert.match(source, /!isRankingCategory/, '评分排序要排除热播榜，否则与「榜单第 N 名」矛盾');
+});
