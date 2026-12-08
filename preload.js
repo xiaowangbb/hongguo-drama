@@ -1,4 +1,4 @@
-// 红果短剧 8.5 正式版：版本及发行状态见 package.json 和 docs/release-8.5.md。
+// 红果短剧 8.6 正式版：版本及发行状态见 package.json 和 docs/release-8.6.md。
 // 红果短剧 6.2：桌面桥接入口，发行说明见 docs/release-6.0.md。
 const { contextBridge, ipcRenderer: rawIpcRenderer } = require('electron');
 
@@ -92,6 +92,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => ipcRenderer.removeListener('app-update-preference', listener);
   },
   getAppInfo: () => ipcRenderer.invoke('get-app-info'),
+  getPlaybackGpuState: () => ipcRenderer.invoke('get-playback-gpu-state'),
+  onPlaybackGpuState: cb => {
+    const listener = (_event, state) => cb(state);
+    ipcRenderer.on('playback-gpu-state', listener);
+    return () => ipcRenderer.removeListener('playback-gpu-state', listener);
+  },
   setInterfaceLanguage: language => ipcRenderer.invoke('set-interface-language', language),
   openExternalUrl: (url) => ipcRenderer.invoke('open-external-url', url),
 
@@ -155,6 +161,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveCustomSource: draft => ipcRenderer.invoke('save-custom-source',draft),
   deleteCustomSource: id => ipcRenderer.invoke('delete-custom-source',id),
   testCustomSource: draft => ipcRenderer.invoke('test-custom-source',draft),
+  pickCustomSourcesImportFile: () => ipcRenderer.invoke('pick-custom-sources-import-file'),
+  previewCustomSourcesImport: text => ipcRenderer.invoke('preview-custom-sources-import', text),
+  fetchCustomSourcesImportUrl: url => ipcRenderer.invoke('fetch-custom-sources-import-url', url),
+  importCustomSources: payload => ipcRenderer.invoke('import-custom-sources', payload),
+  exportCustomSources: () => ipcRenderer.invoke('export-custom-sources'),
   getMediaSources: () => ipcRenderer.invoke('get-media-sources'),
   setBuiltinSourceEnabled: (id, enabled) => ipcRenderer.invoke('set-builtin-source-enabled', id, enabled),
   getModuleSources: () => ipcRenderer.invoke('get-module-sources'),

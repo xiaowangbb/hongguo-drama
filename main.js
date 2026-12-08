@@ -1,4 +1,4 @@
-// Hongguo Drama 8.5 official release: desktop runtime; server entry is server/index.cjs.
+// Hongguo Drama 8.6 official release: desktop runtime; server entry is server/index.cjs.
 /**
  * main.js - 红果短剧 6.2 下载器（独立版）主进程
  *
@@ -67,6 +67,7 @@ const { episodeDisplayTitle } = require('./src/native/xifan');
 const moduleSources = require('./src/native/module-source');
 const store = require('./src/store');
 const watchHistory = require('./src/native/watch-history');
+const { normalizeCoverUrl } = require('./src/native/cover-url');
 const { createAccountService, safeMessage: accountSafeMessage } = require('./src/native/account-session');
 const seriesSearch = require('./src/native/series-search');
 const { searchHongguo } = require('./src/native/hongguo-search');
@@ -237,10 +238,29 @@ function checkCustomAccess(vid) {
   // 第三方来源关闭后，已缓存的地址也不能继续播放/下载
   if (String(vid).startsWith('module:')) moduleSources.assertEnabled(vid);
 }
+const REQUIRES_MP4_REMUX = new Set(['hls', 'webm', 'mov', 'flv', 'ts', 'mkv']);
+const needsMp4Remux = info => REQUIRES_MP4_REMUX.has(info?.format);
+
 async function prepareHlsFile(playInfo, output, options = {}) {
-  try { return await require('./src/native/hls-media').remuxHls({ url:playInfo.url, output, ffmpeg:resolveFfmpeg('ffmpeg'),
-    headers:{ ...(playInfo.userAgent ? {'User-Agent':playInfo.userAgent} : {}), ...(playInfo.referer ? {Referer:playInfo.referer} : {}), ...(playInfo.headers || {}) },
-    useProxy:!String(playInfo.vid).startsWith('custom:'), allowFakeIp: playInfo.allowFakeIp === true, ...options, checkAccess:() => checkCustomAccess(playInfo.vid) }); }
+  const hlsMedia = require('./src/native/hls-media');
+  // 第三方源 detail 可能带回自己的请求头；与本机 UA/Referer 一起透传，
+  // 否则带防盗链的源在 remux 阶段会被拒绝。
+  const headers = {
+    ...(playInfo.userAgent ? { 'User-Agent': playInfo.userAgent } : {}),
+    ...(playInfo.referer ? { Referer: playInfo.referer } : {}),
+    ...(playInfo.headers || {}),
+  };
+  const common = {
+    url: playInfo.url, output, ffmpeg: resolveFfmpeg('ffmpeg'), headers,
+    useProxy: !String(playInfo.vid).startsWith('custom:'), ...options, checkAccess: () => checkCustomAccess(playInfo.vid),
+  };
+  try {
+    // allowFakeIp 只在 HLS 分支有效：remuxDirectMedia 不接受该参数
+    // （直链走 webMediaRequestOptions，Fake-IP 双栈是 HLS 专用路径）。
+    return playInfo.format === 'hls'
+      ? await hlsMedia.remuxHls({ ...common, allowFakeIp: playInfo.allowFakeIp === true })
+      : await hlsMedia.remuxDirectMedia({ ...common, extension: playInfo.format });
+  }
   catch (error) {
     checkCustomAccess(playInfo.vid);
     if (!options.signal?.aborted && !options.cancelToken?.reason) error.mediaRetryable = true;
@@ -568,6 +588,16 @@ function invalidateSeriesProgress() {
 
 function loadSeriesRegistry() {
   seriesRegistry = store.getSeries() || [];
+  for (const s of seriesRegistry) {
+    if (s && typeof s === 'object') {
+      s.cover = normalizeCoverUrl(s.cover);
+      if (Array.isArray(s.episodes)) {
+        for (const e of s.episodes) {
+          if (e && typeof e === 'object') e.cover = normalizeCoverUrl(e.cover);
+        }
+      }
+    }
+  }
 }
 
 function saveSeriesRegistry() {
@@ -587,7 +617,7 @@ function upsertSeriesRegistry(data) {
   const entry = {
     series_id: sid,
     series_title: data.series_title || '未命名短剧',
-    cover: data.cover || '',
+    cover: normalizeCoverUrl(data.cover),
     // 第三方源 detail 带回的剧情简介供 NAS 导出写 简介.txt / nfo <plot>；
     // 本次没带简介就沿用已有值，避免刷新时把好数据冲掉。
     description: data.description || previous?.description || '',
@@ -598,7 +628,7 @@ function upsertSeriesRegistry(data) {
       vid: String(e.vid),
       vid_index: e.vid_index || 0,
       title: e.title || '',
-      cover: e.cover || '',
+      cover: normalizeCoverUrl(e.cover),
       content_type: e.content_type || data.content_type || '',
       web_available: e.web_available ?? null,
       locked: e.locked === true,
@@ -1136,7 +1166,7 @@ async function executeHongguoDownload(task) {
       notifyQuality(Math.min(Number(playInfo.width), Number(playInfo.height)));
       task.progress = 0; task.receivedBytes = 0; task.totalBytes = 0;
       sendToRenderer('download-progress', { id, progress: 0, receivedBytes: 0, totalBytes: 0 });
-      if (playInfo.format === 'hls') {
+      if (needsMp4Remux(playInfo)) {
         await prepareHlsFile(playInfo,tmpPath,{cancelToken:source.token,onProgress:received => { task.receivedBytes = received; sendToRenderer('download-progress',{id,progress:0,receivedBytes:received,totalBytes:0}); }});
         task.actualQuality = await verifyReceived(tmpPath, playInfo.duration);
         await temporary.checkInput();
@@ -1294,6 +1324,13 @@ async function executeHongguoDownload(task) {
     if (task.writer === writer) delete task.writer;
   }
 }
+
+const { createPlaybackGpuState } = require('./src/native/playback-gpu.cjs');
+const playbackGpu = createPlaybackGpuState(process.platform, process.versions.chrome,
+  () => app.getGPUFeatureStatus(), state => sendToRenderer('playback-gpu-state', state));
+app.on('child-process-gone', (_event, details) => playbackGpu.childGone(details));
+app.on('gpu-info-update', () => playbackGpu.infoUpdated());
+ipcMain.handle('get-playback-gpu-state', () => playbackGpu.snapshot());
 
 // 向渲染进程发送事件
 function sendToRenderer(channel, payload) {
@@ -1668,6 +1705,110 @@ ipcMain.handle('test-custom-source', async (_event,draft) => {
   try { return await require('./src/native/custom-source').testCustomSource(draft); }
   catch (error) { return {success:false,error:error.message}; }
 });
+ipcMain.handle('pick-custom-sources-import-file', async () => {
+  try {
+    const { MAX_IMPORT_FILE_BYTES, planCustomSourceImport } = require('./src/native/custom-source-import');
+    const selection = await dialog.showOpenDialog(mainWindow, {
+      title: '选择自定义播放源列表文件',
+      buttonLabel: '读取列表',
+      filters: [
+        { name: '播放源列表 (JSON / TXT / CSV)', extensions: ['json', 'txt', 'csv'] },
+        { name: '所有文件', extensions: ['*'] },
+      ],
+      properties: ['openFile'],
+    });
+    if (selection.canceled || !selection.filePaths?.[0]) return { success: false, canceled: true };
+    const filePath = selection.filePaths[0];
+    let fh;
+    let rawText = '';
+    try {
+      fh = await fs.promises.open(filePath, 'r');
+      const stat = await fh.stat();
+      if (!stat.isFile()) return { success: false, error: '请选择有效的列表文件' };
+      if (stat.size > MAX_IMPORT_FILE_BYTES) return { success: false, error: '导入文件过大，单个文件请勿超过 1 MB' };
+      const buf = Buffer.allocUnsafe(MAX_IMPORT_FILE_BYTES + 1);
+      let offset = 0;
+      while (offset < buf.length) {
+        const { bytesRead } = await fh.read(buf, offset, buf.length - offset, null);
+        if (bytesRead <= 0) break;
+        offset += bytesRead;
+      }
+      if (offset > MAX_IMPORT_FILE_BYTES) return { success: false, error: '导入文件过大，单个文件请勿超过 1 MB' };
+      rawText = buf.subarray(0, offset).toString('utf8');
+    } finally {
+      await fh?.close().catch(() => {});
+    }
+    const preview = planCustomSourceImport(rawText, getCurrentSettings().custom_sources || []);
+    return { success: true, fileName: path.basename(filePath), preview };
+  } catch (error) {
+    return { success: false, error: error.message || '读取导入文件失败，请检查文件格式' };
+  }
+});
+ipcMain.handle('preview-custom-sources-import', async (_event, rawText) => {
+  try {
+    const { planCustomSourceImport } = require('./src/native/custom-source-import');
+    const preview = planCustomSourceImport(rawText, getCurrentSettings().custom_sources || []);
+    return { success: true, preview };
+  } catch (error) {
+    return { success: false, error: error.message || '列表内容解析失败，请检查格式' };
+  }
+});
+ipcMain.handle('fetch-custom-sources-import-url', async (_event, rawUrl) => {
+  try {
+    if (proxyStartupFallback) return { success: false, error: '网络代理配置无效，请先在设置中修复或明确关闭代理。' };
+    const { fetchCustomSourceListFromUrl } = require('./src/native/custom-source-import');
+    const result = await fetchCustomSourceListFromUrl(rawUrl, getCurrentSettings().custom_sources || []);
+    return { success: true, fileName: result.sourceLabel, preview: result.preview };
+  } catch (error) {
+    return { success: false, error: error.message || '无法拉取订阅链接，请确认公网地址可访问' };
+  }
+});
+ipcMain.handle('import-custom-sources', async (_event, payload = {}) => {
+  try {
+    const { commitCustomSourceImport } = require('./src/native/custom-source-import');
+    const settings = getCurrentSettings();
+    const existing = settings.custom_sources || [];
+    const result = commitCustomSourceImport(existing, payload?.items, {
+      enableImported: payload?.enableImported !== false,
+      makeId: randomUUID,
+    });
+    if (result.addedCount > 0) {
+      store.saveSettings({ ...settings, custom_sources: result.nextSources });
+      for (const win of new Set([mainWindow, ...(BrowserWindow?.getAllWindows?.() || [])])) {
+        if (win?.webContents && !win.webContents.isDestroyed()) win.webContents.send('media-sources-changed');
+      }
+    }
+    return {
+      success: true,
+      addedCount: result.addedCount,
+      duplicateCount: result.duplicateCount,
+      invalidCount: result.invalidCount,
+      overflowCount: result.overflowCount,
+      maxTotal: result.maxTotal,
+      sources: result.nextSources,
+    };
+  } catch (error) {
+    return { success: false, error: error.message || '批量导入失败，请重试' };
+  }
+});
+ipcMain.handle('export-custom-sources', async () => {
+  try {
+    const sources = getCurrentSettings().custom_sources || [];
+    if (!sources.length) return { success: false, error: '当前没有可导出的自定义播放源' };
+    const { serializeCustomSourcesForExport } = require('./src/native/custom-source-import');
+    const selection = await dialog.showSaveDialog(mainWindow, {
+      title: '导出自定义播放源列表',
+      defaultPath: 'hongguo-custom-sources.json',
+      buttonLabel: '导出',
+      filters: [{ name: 'JSON 文件', extensions: ['json'] }],
+    });
+    if (selection.canceled || !selection.filePath) return { success: false, canceled: true };
+    await fs.promises.writeFile(selection.filePath, serializeCustomSourcesForExport(sources), 'utf8');
+    return { success: true, count: sources.length, fileName: path.basename(selection.filePath) };
+  } catch (error) {
+    return { success: false, error: error.message || '导出播放源列表失败，请检查保存路径权限' };
+  }
+});
 
 
 ipcMain.handle('browse-list', async (_event, options) => {
@@ -2009,9 +2150,10 @@ ipcMain.handle('find-series-sequels', async (_event, seriesId, options = {}) => 
   const entry = seriesRegistry.find(item => String(item.series_id) === String(seriesId));
   if (!entry) return { success: false, results: [], error: '未找到该剧档案，请先打开剧集详情。' };
   const deadline = Date.now() + 22000;
+  const direction = options?.direction === 'prev' ? 'prev' : 'next';
   return seriesSearch.findSeriesSequels(entry, seriesRegistry.filter(item => !item.forgotten),
     (kw, call) => searchAtSource(kw, { source: watchHistory.sourceOf(String(entry.series_id)), deadline, ...(call || {}) }),
-    { localOnly: options?.localOnly === true, deadline });
+    { localOnly: options?.localOnly === true, direction, deadline });
 });
 
 // 搜索选中某部剧后，拉取完整分集并登记档案
@@ -3817,7 +3959,7 @@ function registerStreamProtocol() {
           if (session.mediaStarted && session.mediaIdentity !== identity) throw new Error('片源已变化，请重新连接播放');
         };
         checkIdentity();
-        if (playInfo.format === 'hls') {
+        if (needsMp4Remux(playInfo)) {
           if (!entry.hlsJob) {
             entry.hlsIdentity = identity;
             entry.hlsJob = trackOnlineWork(controller, (async () => {
@@ -4056,7 +4198,7 @@ async function fetchDecryptedEpisode(vid, onProgress, seriesId, playInfo, signal
 async function fetchDecryptedEpisodeOnce(vid, onProgress, seriesId, playInfo, signal, maxBytes = ONLINE_MAX_BYTES) {
   maxBytes = Math.min(maxBytes, ONLINE_MAX_BYTES);
   const tooLarge = () => Object.assign(new Error('本集过大，请下载后播放'), { code: 'MEDIA_TOO_LARGE' });
-  if (playInfo?.format === 'hls') throw new Error('HLS 视频必须先准备为本地媒体文件');
+  if (needsMp4Remux(playInfo)) throw new Error('非 MP4 流媒体必须先准备为本地 MP4 文件');
   if (!playInfo?.url) throw new Error(playInfo?.error || '未获取到有效播放地址');
   if (signal?.aborted) throw new Error('已取消播放');
   if (playInfo.contentKey && !/^[a-f\d]{32}$/i.test(playInfo.contentKey)) throw new Error('片源解密密钥格式无效');
@@ -4160,7 +4302,7 @@ ipcMain.handle('prepare-online-play', async (event, payload) => {
           const prepared = await withMediaRecovery(sourceVid,seriesId,{playInfo:checkedPlayInfo,quality,allowLowerQuality,
             content_type:contentType,sdkPriority:true,force,signal:controller.signal},async playInfo => {
             const entry = {quality,codec:playInfo.codec === 'bytevc2' ? 'h264' : playInfo.codec || '',size:0,lastUsed:Date.now(),seriesId:String(seriesId||''),vidIndex:Number(vidIndex)||0};
-            if (playInfo.format === 'hls') await prepareHlsEntry(playInfo,entry,controller.signal,received => progress(received,0));
+            if (needsMp4Remux(playInfo)) await prepareHlsEntry(playInfo,entry,controller.signal,received => progress(received,0));
             else if (!prefetch && !playInfo.spadeA && !playInfo.contentKey && playInfo.codec !== 'bytevc2') return {...entry,playInfo};
             else {
               entry.buffer = await fetchDecryptedEpisodeOnce(sourceVid,progress,seriesId,playInfo,controller.signal);
@@ -4575,7 +4717,7 @@ async function transcodeForPlayback(payload, job = { controller: new AbortContro
         const playInfo = /^(custom|reelshort|dramabox):/.test(String(vid)) ? await hongguo.fetchPlayUrlSingle(String(vid),seriesId,{force:!!force,quality}) : null;
         tmpInput = path.join(getCompatDir(), `.tmp_${randomUUID()}.mp4`);
         if (playInfo) await withMediaRecovery(vid,seriesId,{playInfo,signal,quality},async candidate => {
-          if (candidate.format === 'hls') await prepareHlsFile(candidate,tmpInput,{signal});
+          if (needsMp4Remux(candidate)) await prepareHlsFile(candidate,tmpInput,{signal});
           else {
             const buf = await fetchDecryptedEpisodeOnce(String(vid),()=>{},seriesId,candidate,signal);
             checkCancelled(); fs.writeFileSync(tmpInput,buf);
@@ -6040,45 +6182,45 @@ ipcMain.handle('get-episode-danmaku', async (_event, options) => {
 });
 
 function applyInterfaceLanguage(language) {
-  const label = (zh, en) => language === 'en' ? en : zh;
-  const appName = label(APP_TITLE, IS_PREVIEW ? 'Hongguo Drama Preview' : 'Hongguo Drama');
+  const label = (zhCN, en, zhTW = zhCN) => language === 'en' ? en : language === 'zh-TW' ? zhTW : zhCN;
+  const appName = label(APP_TITLE, IS_PREVIEW ? 'Hongguo Drama Preview' : 'Hongguo Drama', IS_PREVIEW ? '紅果短劇預覽版' : '紅果短劇');
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setTitle?.(appName);
   if (process.platform !== 'darwin') return;
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: appName, submenu: [
-      { role: 'about', label: label(`关于${APP_TITLE}`, `About ${appName}`) },
+      { role: 'about', label: label(`关于${APP_TITLE}`, `About ${appName}`, `關於${appName}`) },
       { type: 'separator' },
-      { role: 'services', label: label('服务', 'Services') },
+      { role: 'services', label: label('服务', 'Services', '服務') },
       { type: 'separator' },
-      { role: 'hide', label: label('隐藏', 'Hide') },
-      { role: 'hideOthers', label: label('隐藏其他应用', 'Hide Others') },
-      { role: 'unhide', label: label('显示全部', 'Show All') },
+      { role: 'hide', label: label('隐藏', 'Hide', '隱藏') },
+      { role: 'hideOthers', label: label('隐藏其他应用', 'Hide Others', '隱藏其他應用程式') },
+      { role: 'unhide', label: label('显示全部', 'Show All', '顯示全部') },
       { type: 'separator' },
-      { role: 'quit', label: label('退出', 'Quit') },
+      { role: 'quit', label: label('退出', 'Quit', '結束') },
     ] },
-    { label: label('编辑', 'Edit'), submenu: [
-      { role: 'undo', label: label('撤销', 'Undo') }, { role: 'redo', label: label('重做', 'Redo') },
+    { label: label('编辑', 'Edit', '編輯'), submenu: [
+      { role: 'undo', label: label('撤销', 'Undo', '還原') }, { role: 'redo', label: label('重做', 'Redo', '重做') },
       { type: 'separator' },
-      { role: 'cut', label: label('剪切', 'Cut') }, { role: 'copy', label: label('复制', 'Copy') },
-      { role: 'paste', label: label('粘贴', 'Paste') }, { role: 'selectAll', label: label('全选', 'Select All') },
+      { role: 'cut', label: label('剪切', 'Cut', '剪下') }, { role: 'copy', label: label('复制', 'Copy', '複製') },
+      { role: 'paste', label: label('粘贴', 'Paste', '貼上') }, { role: 'selectAll', label: label('全选', 'Select All', '全選') },
     ] },
-    { label: label('视图', 'View'), submenu: [
-      { label: label('实际大小', 'Actual Size'), accelerator: 'CmdOrCtrl+0', click: () => changeMainWindowZoom('reset') },
-      { label: label('放大', 'Zoom In'), accelerator: 'CmdOrCtrl+Plus', click: () => changeMainWindowZoom('in') },
-      { label: label('缩小', 'Zoom Out'), accelerator: 'CmdOrCtrl+-', click: () => changeMainWindowZoom('out') },
-      { type: 'separator' }, { role: 'togglefullscreen', label: label('全屏', 'Full Screen') },
+    { label: label('视图', 'View', '檢視'), submenu: [
+      { label: label('实际大小', 'Actual Size', '實際大小'), accelerator: 'CmdOrCtrl+0', click: () => changeMainWindowZoom('reset') },
+      { label: label('放大', 'Zoom In', '放大'), accelerator: 'CmdOrCtrl+Plus', click: () => changeMainWindowZoom('in') },
+      { label: label('缩小', 'Zoom Out', '縮小'), accelerator: 'CmdOrCtrl+-', click: () => changeMainWindowZoom('out') },
+      { type: 'separator' }, { role: 'togglefullscreen', label: label('全屏', 'Full Screen', '全螢幕') },
     ] },
-    { label: label('窗口', 'Window'), submenu: [
-      { role: 'minimize', label: label('最小化', 'Minimize') }, { role: 'close', label: label('关闭窗口', 'Close Window') },
+    { label: label('窗口', 'Window', '視窗'), submenu: [
+      { role: 'minimize', label: label('最小化', 'Minimize', '最小化') }, { role: 'close', label: label('关闭窗口', 'Close Window', '關閉視窗') },
       { type: 'separator' },
-      { label: label('回到主窗口', 'Return to Main Window'), accelerator: 'CmdOrCtrl+1', click: () => app.emit('activate') },
-      { label: label('退出隐身小窗', 'Exit Mini Window'), click: () => { stealth.setEnabled(false); syncMainWindowScale(); } },
+      { label: label('回到主窗口', 'Return to Main Window', '回到主視窗'), accelerator: 'CmdOrCtrl+1', click: () => app.emit('activate') },
+      { label: label('退出隐身小窗', 'Exit Mini Window', '離開隱身小窗'), click: () => { stealth.setEnabled(false); syncMainWindowScale(); } },
     ] },
   ]));
 }
 
 ipcMain.handle('set-interface-language', (_event, language) => {
-  if (!['zh-CN', 'en'].includes(language)) return { success: false, error: 'Unsupported interface language' };
+  if (!['zh-CN', 'zh-TW', 'en'].includes(language)) return { success: false, error: 'Unsupported interface language' };
   applyInterfaceLanguage(language);
   return { success: true };
 });

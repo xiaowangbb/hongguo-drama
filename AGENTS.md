@@ -1,5 +1,27 @@
 # 红果短剧项目规则
 
+## 8.9 正式发行（2026-12-08）
+
+- 从公开 8.8 增加 0.1 至 8.9，内部 `8.9.0`、桌面构建 `8.9.1`，运行代码冻结 `94f4deadb5af1d62da8afad6da2490cf84d4b434`，标签 `v8.9`，2026-12-08 正式公开并设 Latest。新增自定义播放源批量导入与导出（#229，支持本地文件、公网订阅链接与粘贴列表、预览勾选确认、防 SSRF / 流式 1 MB 限流与增量去重）、苹果 CMS V10 XML 自动兼容（线性防 ReDoS / XXE）与多格式直链（WebM/FLV/TS/MKV/MOV）本地 FFmpeg 自动重封装为标准 MP4；四平台全部由 GitHub Actions 云端构建并直传（详见 `docs/release-8.9.md`）。
+
+## 8.8 正式发行（2026-12-07）
+
+- 从公开 8.7 增加 0.1 至 8.8，内部 `8.8.0`、桌面构建 `8.8.1`，运行代码冻结 `7b0008868fb32d4f83dc0863638b56382d3e4cfa`，标签 `v8.8`，2026-12-07 正式公开并设 Latest。新增 macOS 未签名应用内自替换更新（`src/native/mac-unsigned-updater.js`，绕开 `Squirrel.Mac` 强制签名校验，SHA512 + Bundle ID/版本/架构校验 + 原子替换回滚 + 自动清 `xattr` 重启）；四平台全部由 GitHub Actions 云端构建并直传（详见 `docs/release-8.8.md`）。
+
+## 8.7 正式发行（2026-12-07）
+
+- 从公开 8.6 增加 0.1 至 8.7，内部 `8.7.0`、桌面构建 `8.7.1`，运行代码冻结 `92ae25018c8afcab86e4628038e8ce9459bc2597`，标签 `v8.7`，2026-12-07 正式公开并设 Latest。新增「剧评与收藏」栏目「查找上一季」选项（#228，含精确同基础剧名前作匹配、噪音补搜、第一季零请求短路与简/繁/英三语翻译），并修复 Windows 下载验收脚本默认 `openhongguo` 取源断言。四平台（含未签名／未公证 macOS arm64/x64）全部由 GitHub Actions 云端构建并直传（详见 `docs/release-8.7.md`）。
+
+## 全云端构建、不再公证签名（2026-12-07 长期规则）
+
+- 用户已明确决定：**本项目以后不再进行 Apple Developer ID 签名与公证**。
+- 四平台附件（macOS arm64、macOS x64、Windows x64、Linux x64 AppImage）统一由 GitHub Actions 云端虚拟机构建（`.github/workflows/macos.yml`、`windows.yml`、`linux.yml`），并通过 `.github/workflows/upload-cloud-assets.yml` 直接校验并上传到 Draft Release，再统一公开并设 Latest；不再在本地构建、签名、公证或中转大文件。
+- 发行说明与 README 须如实标注 macOS 与 Windows 安装包为未签名／未公证版，并保留 `xattr -cr /Applications/红果短剧.app` 首次打开指引。
+
+## 8.6 正式发行（2026-12-05）
+
+- 从公开 8.5 增加 0.1 至 8.6，内部 `8.6.0`、桌面构建 `8.6.1`，运行代码冻结 `49afb546db2a15e7e8c347cb97be89349f5fc9a1`，标签 `v8.6`，2026-12-05 正式公开并设 Latest；`v8.5` Release 与 Tag 已按用户要求删除。合并 PR #225（`@tenyi` 繁體中文（台灣）與 macOS 多語系名稱）、PR #226（`@GreenLv` macOS 播放兼容回退与 Anime4K 资源释放，关闭 #224），修复 #223（`@SunMoonStar2000` Linux Wayland 小窗消失）与封面预览破图；四平台（含未签名 macOS arm64/x64）全部由 GitHub Actions 云端构建并直传（详见 `docs/release-8.6.md`）。
+
 ## 8.5 正式发行（2026-11-27）
 
 - 从公开 8.4 增加 0.1 至 8.5，内部 `8.5.0`、桌面构建 `8.5.1`，运行代码冻结 `d71d6472056969493a2aedff05d5e8662369efbe`，标签 `v8.5`，Release ID `459717507`；2026-11-27 02:13（Asia/Shanghai）正式公开并设 Latest。修复 #217（`openhongguo` + 签名 App `video_detail/v1` 全集读取与 `v1_...` 官网公开兜底）、#215（双栈 Fake-IP `fc00::/18` DoH 回退）与 #216（兼容模式产物校验及防循环熔断）。23 份附件远端摘要与匿名入口已核对通过（详见 `docs/release-8.5.md`）。
@@ -67,3 +89,4 @@
 ## 历史发行归档
 
 - 4.5 至 8.2 历次发行目标、例外与回执已归档至 `docs/release-history.md`。
+

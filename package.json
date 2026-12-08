@@ -1,6 +1,6 @@
 {
   "name": "hongguo-downloader",
-  "version": "8.5.0",
+  "version": "8.9.0",
   "description": "红果短剧播放与下载",
   "main": "main.js",
   "license": "GPL-3.0",
@@ -57,6 +57,7 @@
   "build": {
     "appId": "io.github.jackotom.hongguo-drama-mac",
     "productName": "红果短剧",
+    "afterPack": "scripts/after-pack-mac-l10n.cjs",
     "directories": {
       "output": "dist"
     },
@@ -82,7 +83,7 @@
       "build/sdk-playback/win32-x64/**"
     ],
     "asar": true,
-"artifactName": "hongguo-downloader-8.5-${os}-${arch}.${ext}",
+    "artifactName": "hongguo-downloader-8.9-${os}-${arch}.${ext}",
     "win": {
       "files": [
         "build/sdk-playback/win32-${arch}/hongguo-sdk-playback.exe"
@@ -129,7 +130,7 @@
       ]
     },
     "portable": {
-      "artifactName": "${productName}-8.5-便携版.${ext}"
+      "artifactName": "${productName}-8.9-便携版.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -137,7 +138,7 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "红果短剧下载器",
-      "artifactName": "hongguo-downloader-8.5-win-x64-setup.${ext}"
+      "artifactName": "hongguo-downloader-8.9-win-x64-setup.${ext}"
     },
     "mac": {
       "files": [
@@ -255,7 +256,7 @@
         }
       ],
       "syncDesktopName": true,
-      "artifactName": "hongguo-downloader-8.5-linux-x64.${ext}",
+      "artifactName": "hongguo-downloader-8.9-linux-x64.${ext}",
       "extraFiles": [
         {
           "from": "build/linux-AppRun.sh",
@@ -266,7 +267,7 @@
     "appImage": {
       "executableArgs": []
     },
-    "buildVersion": "8.5.1"
+    "buildVersion": "8.9.1"
   },
   "engines": {
     "node": ">=22.12"
