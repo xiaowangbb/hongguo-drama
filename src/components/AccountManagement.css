@@ -139,3 +139,39 @@
   cursor: pointer;
 }
 .account-toast-error { border-color: var(--danger, #d9534f); color: var(--danger, #d9534f); }
+
+/* ===== 收藏夹自动下载机 ===== */
+.auto-dl {
+  margin-top: 20px;
+  padding: 20px 24px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.auto-dl-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.auto-dl-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.auto-dl-head p { margin: 6px 0 0; color: var(--text-secondary); font-size: 12px; line-height: 1.7; max-width: 62ch; }
+/* 运行状态用颜色区分即可，不加动画，避免长时间停在页面上持续耗电。 */
+.auto-dl-state {
+  flex: 0 0 auto;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.auto-dl-state.is-on { background: var(--accent-soft); color: var(--accent); }
+.auto-dl-state.is-off { background: var(--bg-inset); color: var(--text-secondary); }
+.auto-dl-hint { margin: 12px 0 0; color: var(--text-secondary); font-size: 12px; }
+.auto-dl-stats { display: flex; flex-wrap: wrap; gap: 32px; margin: 18px 0 0; padding: 14px 0 0; border-top: 1px solid var(--border); }
+.auto-dl-stats div { min-width: 88px; }
+.auto-dl-stats dt { color: var(--text-secondary); font-size: 11px; }
+.auto-dl-stats dd { margin: 4px 0 0; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.auto-dl-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.auto-dl-error { margin: 12px 0 0; color: var(--danger, #d9534f); font-size: 12px; line-height: 1.7; }
+.auto-dl-added { margin-top: 16px; }
+.auto-dl-added h4 { margin: 0 0 8px; font-size: 12px; color: var(--text-secondary); font-weight: 500; }
+.auto-dl-added ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.auto-dl-added li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 12px; }
+.auto-dl-added strong { font-weight: 500; overflow-wrap: anywhere; }
+.auto-dl-added small { flex: 0 0 auto; color: var(--text-secondary); font-variant-numeric: tabular-nums; }

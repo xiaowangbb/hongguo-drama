@@ -1395,5 +1395,20 @@
   "按评分排序": "Sort by rating",
   "评分↓ 已排序": "Rating ↓ sorted",
   "按来源评分从高到低排列": "Sort by source rating, highest first",
-  "来源评分 {0}": "Source rating {0}"
+  "来源评分 {0}": "Source rating {0}",
+  "收藏夹自动下载机": "Favorites auto-downloader",
+  "以本次启动首次读到的官方收藏为基准，之后每 {0} 分钟比对一次；发现新收藏自动整部下载。": "Uses the official favorites read at first launch as the baseline, then checks every {0} minutes and downloads newly collected series in full.",
+  "运行中": "Running",
+  "需要先登录红果账号才能读取官方收藏夹。": "Sign in to your Hongguo account to read official favorites.",
+  "基准": "Baseline",
+  "未建立": "Not set",
+  "已自动下载": "Auto-downloaded",
+  "上次检测": "Last check",
+  "尚未检测": "Not checked yet",
+  "停止监听": "Stop watching",
+  "启动监听": "Start watching",
+  "立即检测": "Check now",
+  "重置基准": "Reset baseline",
+  "清空基准，下次检测重新建立；不会删除已下载的剧": "Clears the baseline; the next check rebuilds it. Downloaded series are kept.",
+  "最近自动下载": "Recently auto-downloaded"
 }

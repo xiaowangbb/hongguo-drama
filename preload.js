@@ -214,6 +214,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
   logoutAccount: () => ipcRenderer.invoke('logout-account'),
   getAccountHistory: (options) => ipcRenderer.invoke('get-account-history', options),
   getAccountFavorites: () => ipcRenderer.invoke('get-account-favorites'),
+  // 官方收藏夹自动下载机
+  favoriteAutoDownloadStatus: () => ipcRenderer.invoke('favorite-auto-download-status'),
+  favoriteAutoDownloadCheck: (options) => ipcRenderer.invoke('favorite-auto-download-check', options),
+  favoriteAutoDownloadStart: () => ipcRenderer.invoke('favorite-auto-download-start'),
+  favoriteAutoDownloadStop: () => ipcRenderer.invoke('favorite-auto-download-stop'),
+  favoriteAutoDownloadReset: () => ipcRenderer.invoke('favorite-auto-download-reset'),
+  onFavoriteAutoDownloadStatus: (listener) => {
+    ipcRenderer.on('favorite-auto-download-status', (_event, payload) => listener(payload));
+    return () => ipcRenderer.removeAllListeners('favorite-auto-download-status');
+  },
   playAccountFavorite: (seriesId) => ipcRenderer.invoke('play-account-favorite', seriesId),
   playAccountHistory: (seriesId) => ipcRenderer.invoke('play-account-history', seriesId),
   onAccountUpdated: (cb) => {

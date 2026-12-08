@@ -2,6 +2,7 @@ import { t, useLanguage, getLanguage } from '../i18n';
 import React, { useEffect, useRef, useState } from 'react';
 import { Play, RefreshCw, User, Eye } from './icons';
 import SeriesDrawer from './SeriesDrawer';
+import FavoriteAutoDownload from './FavoriteAutoDownload';
 import './AccountManagement.css';
 
 // 收藏夹可能有近千部，逐个渲染「查看」按钮会让首屏和搜索输入变卡。
@@ -317,6 +318,7 @@ export default function AccountManagement({ active = true }) {
       {status && <p className="account-page-status" role="status">{t(status)}</p>}
       {error && <div className="history-error" role="alert"><span>{t(error)}</span></div>}
     </section>
+    {account && <FavoriteAutoDownload active={active} signedIn={!!account} onToast={(text, type) => showToast(text, type)} />}
     {drawer && <SeriesDrawer
       seriesId={drawer.seriesId}
       seriesTitle={drawer.title}

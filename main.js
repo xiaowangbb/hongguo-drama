@@ -62,6 +62,7 @@ const { registerProxyIpc } = require('./src/native/proxy-ipc');
 const { registerAppUpdateIpc } = require('./src/native/app-update-ipc');
 const { createHistoryService } = require('./src/native/history-service');
 const { createAccountController } = require('./src/native/account-controller');
+const { createFavoriteAutoDownloader, POLL_INTERVAL_MS: FAVORITE_AUTO_INTERVAL_MS } = require('./src/native/favorite-auto-download');
 const { episodeDisplayTitle } = require('./src/native/xifan');
 const moduleSources = require('./src/native/module-source');
 const store = require('./src/store');
@@ -109,7 +110,7 @@ let pendingUpdateOperations = 0;
 let quitCleanup = null;
 let quitReady = false;
 let mergeTempCleanup = null;
-const UPDATE_BLOCKED_CHANNELS = new Set(['hongguo-download-batch', 'download-single-episode', 'download-following-episodes', 'download-series-to-nas', 'retry-task', 'retry-tasks', 'resume-all', 'merge-series', 'transcode-for-playback', 'prepare-online-play', 'start-casting', 'save-settings', 'set-boss-key']);
+const UPDATE_BLOCKED_CHANNELS = new Set(['hongguo-download-batch', 'download-single-episode', 'download-following-episodes', 'download-series-to-nas', 'retry-task', 'retry-tasks', 'resume-all', 'merge-series', 'transcode-for-playback', 'prepare-online-play', 'start-casting', 'save-settings', 'set-boss-key', 'favorite-auto-download-check', 'favorite-auto-download-start']);
 const ipcMain = {
   ...createIpcBoundary({
     rawIpcMain,
@@ -5126,6 +5127,55 @@ accountController = createAccountController({
   navigateToPlayer,
   send: (...args) => sendToRenderer(...args),
   applyProxyToSession: ses => applyProxyToSession(proxyManager.desired || resolveProxyConfig(getCurrentSettings()), [ses]),
+  // 退出账号时清掉自动下载机的基准，避免换账号后新收藏被当成已处理。
+  // 用可选链：本行执行时下载机实例尚未创建（定义在下方）。
+  onLogout: () => favoriteAutoDownloader?.reset(),
+});
+
+// ===== 官方收藏夹自动下载机 =====
+// 以本次启动首次成功读到收藏夹为基准，之后每 10 分钟比对一次，新剧自动整部下载。
+// 基准仅存内存（用户要求本次运行有效），重启后重新建立。
+// 先声明再赋值：accountController 的 onLogout 需要引用它，而那个创建语句在上面。
+let favoriteAutoDownloader = null;
+favoriteAutoDownloader = createFavoriteAutoDownloader({
+  getController: () => accountController,
+  // 与 search-resolve 走同一条取分集路径：都会顺手 upsertSeriesRegistry，
+  // 后续入队时 seriesRegistry 里的剧集信息才完整。
+  fetchEpisodes: async seriesId => {
+    const data = await hongguo.fetchEpisodeList(String(seriesId));
+    upsertSeriesRegistry(data);
+    return data;
+  },
+  enqueue: payload => enqueueEpisodes(payload),
+  send: (...args) => sendToRenderer(...args),
+  log: message => console.log(message),
+});
+
+let favoriteAutoTimer = null;
+
+ipcMain.handle('favorite-auto-download-status', async () => ({ success: true, ...favoriteAutoDownloader.snapshot() }));
+ipcMain.handle('favorite-auto-download-check', async (_event, options = {}) => {
+  const result = await favoriteAutoDownloader.check({ force: options?.force === true, trigger: 'manual' });
+  return result;
+});
+ipcMain.handle('favorite-auto-download-start', async () => {
+  if (!favoriteAutoTimer) {
+    favoriteAutoTimer = setInterval(() => {
+      favoriteAutoDownloader.check({ trigger: 'poll' }).catch(() => {});
+    }, FAVORITE_AUTO_INTERVAL_MS);
+    favoriteAutoTimer.unref?.();
+  }
+  // 开机即检测一次：这次会建立基准（或在已有基准时补齐离线期间的新剧）。
+  favoriteAutoDownloader.check({ trigger: 'start' }).catch(() => {});
+  return { success: true, polling: true, ...favoriteAutoDownloader.snapshot() };
+});
+ipcMain.handle('favorite-auto-download-stop', async () => {
+  if (favoriteAutoTimer) { clearInterval(favoriteAutoTimer); favoriteAutoTimer = null; }
+  return { success: true, polling: false, ...favoriteAutoDownloader.snapshot() };
+});
+ipcMain.handle('favorite-auto-download-reset', async () => {
+  const snapshot = favoriteAutoDownloader.reset();
+  return { success: true, ...snapshot };
 });
 
 // ===== IPC：设置 =====

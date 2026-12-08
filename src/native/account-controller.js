@@ -15,6 +15,7 @@ function createAccountController({
   navigateToPlayer,
   send,
   applyProxyToSession = async () => {},
+  onLogout,
 }) {
   let service = null;
   let webSession = null;
@@ -155,6 +156,8 @@ function createAccountController({
     if (result.success) {
       await clearCookies();
       send('account-updated', { signedIn: false });
+      // 换账号后旧基准没有意义：新账号的收藏会被全判成「已处理」而永不下载。
+      onLogout?.();
     }
     return result;
   });
@@ -226,6 +229,9 @@ function createAccountController({
     takeResumePosition,
     peekWebSession: () => webSession,
     ready: () => webSessionReady,
+    // 供自动下载机在渲染进程之外读取官方收藏夹。
+    // 复用同一个 action()，登录态、Cookie 清理与错误处理都与 IPC 保持一致。
+    favorites: () => action(current => current.favorites()),
   };
 }
 
