@@ -98,3 +98,50 @@ test('newer playback written by an older version is merged back after re-upgrade
     legacyOnly: { episode: 2, updatedAt: 100 },
   });
 });
+
+// updateSettings 是给「程序自己改一个开关」用的，必须不碰密钥字段。
+// saveSettings 会 stripPublicSecretFields + delete PROXY_PASSWORD_CIPHER，
+// 用它做一次性迁移会把用户已存的代理密码密文一起清掉。
+test('updateSettings only touches the given keys and preserves proxy secret cipher', t => {
+  const f = fixture(t, 'update-settings', {
+    settings: {
+      root: '/fixture',
+      app_updates_enabled: true,
+      proxy_password_cipher: 'CIPHERTEXT',
+      name_format: '剧名 集数',
+    },
+    tasks: [],
+    series: [],
+  });
+  store.init(f.file);
+
+  store.updateSettings(settings => {
+    settings.app_updates_enabled = false;
+    settings.custom_updates_disabled = true;
+  });
+
+  const saved = JSON.parse(fs.readFileSync(f.file, 'utf8')).settings;
+  assert.equal(saved.app_updates_enabled, false, '目标字段应被修改');
+  assert.equal(saved.custom_updates_disabled, true, '迁移标记应写入');
+  assert.equal(saved.proxy_password_cipher, 'CIPHERTEXT', '代理密码密文必须原样保留');
+  assert.equal(saved.root, '/fixture', '无关字段不应被动过');
+  assert.equal(saved.name_format, '剧名 集数', '无关字段不应被动过');
+
+  // 内存视图同步更新（getSettings 会剥掉密文字段，所以只查开关）
+  assert.equal(store.getSettings().app_updates_enabled, false);
+});
+
+test('updateSettings rolls back memory when the flush fails', t => {
+  const f = fixture(t, 'update-fail', { settings: { app_updates_enabled: true }, tasks: [], series: [] });
+  store.init(f.file);
+
+  // 在 mutate 里抛错：等价于「改动过程中失败」，验证内存不会被改脏。
+  // 比 chmod 造 IO 失败可靠——后者在 macOS 上受已打开 fd 影响，且会
+  // 连带把 fixture 的清理钩子弄挂。
+  assert.throws(() => store.updateSettings(() => { throw new Error('模拟写入失败'); }), /模拟写入失败/);
+  assert.equal(store.getSettings().app_updates_enabled, true, '失败后内存必须保持原值');
+
+  // mutate 成功但内容不变时也应正常落盘，不应误判为失败。
+  store.updateSettings(settings => { settings.app_updates_enabled = false; });
+  assert.equal(store.getSettings().app_updates_enabled, false);
+});

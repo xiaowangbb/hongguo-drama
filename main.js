@@ -6468,6 +6468,24 @@ if (hasSingleInstanceLock) app.whenReady().then(async () => {
     const dataFile = path.join(app.getPath('userData'), 'data.json');
     store.init(dataFile, { safeStorage });
     setDeviceIdentityFile(path.join(app.getPath('userData'), 'danmaku-client.json'));
+    // 定制版一次性关闭应用内更新：更新源指向上游 jackotom/hongguo-drama，
+    // 自动更新会把本机的第三方源、评分角标、收藏夹自动下载机全部覆盖成官方版。
+    // 用一次性迁移而不是改默认值——getDefaultSettings() 的默认值有测试守着，
+    // 那是上游的行为契约。
+    //
+    // 只动这一个键，不走 saveSettings({...settings})：那条路会
+    // stripPublicSecretFields + delete PROXY_PASSWORD_CIPHER，把用户已存的
+    // 代理密码密文一起清掉。这里直接改缓存里的单个字段后 flush()。
+    try {
+      const current = store.getSettings();
+      if (current.app_updates_enabled !== false && current.custom_updates_disabled !== true) {
+        store.updateSettings(settings => {
+          settings.app_updates_enabled = false;
+          settings.custom_updates_disabled = true;
+        });
+        console.log('[Config] 定制版已关闭应用内更新，避免被官方版覆盖');
+      }
+    } catch (_) { /* 设置写失败不阻塞启动 */ }
     loadDownloadTasks();
     loadSeriesRegistry();
     try { rebuildSeriesRegistryFromTasks(); } catch (_) { /* storage-error reports the failed write when the window opens. */ }

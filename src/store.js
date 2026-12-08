@@ -291,6 +291,29 @@ function getSettings() {
   return settings;
 }
 
+/**
+ * 只改设置里的指定字段，其余原样保留。
+ *
+ * 与 saveSettings 的区别：saveSettings 会 stripPublicSecretFields 并删除
+ * PROXY_PASSWORD_CIPHER，把用户已存的代理密码密文一起清掉——那对「用户在
+ * 设置页改了配置」是对的（新值会重新加密写入），但对「程序自己改一个开关」
+ * 是误伤。定制版关闭应用内更新这种一次性迁移必须用这个，不能碰密钥字段。
+ */
+function updateSettings(mutate) {
+  if (typeof mutate !== 'function') throw new TypeError('updateSettings 需要一个修改函数');
+  const current = loadCache();
+  const previous = structuredClone(current);
+  try {
+    mutate(current.settings);
+    flush();
+  } catch (error) {
+    // 与 saveSettings 一致：失败回滚内存，避免界面显示已改但磁盘没落。
+    // 覆盖 mutate 自身抛错的情况——半改了一半的字段比完全没改更危险。
+    cache = previous;
+    throw error;
+  }
+}
+
 function saveSettings(settings, { clearProxyPassword = false } = {}) {
   const current = loadCache();
   const previousCache = structuredClone(current);
@@ -435,6 +458,7 @@ module.exports = {
   init,
   getSettings,
   saveSettings,
+  updateSettings,
   getAnnouncementState,
   saveAnnouncementState,
   getTasks,
