@@ -270,3 +270,125 @@ test('换账号后基准被清空，新账号的收藏不会被当成已处理',
   assert.equal(result.baseline, true, '换账号后应重新建立基准');
   assert.equal(state.enqueues.length, 0, '新账号首次读到的收藏仍只建基准，不下载');
 });
+
+test('收藏时间不变时不会重复下载', async () => {
+  const { downloader, state } = harness({ rows: [row('1', '老剧', 1000)] });
+  await downloader.check(); // 建基准
+
+  const again = await downloader.check();
+  assert.equal(again.added.length, 0);
+  assert.equal(state.enqueues.length, 0, '时间没变就不该当成新增');
+});
+
+test('移出收藏夹再重新收藏（收藏时间变新）会重新下载', async () => {
+  const { downloader, state } = harness({ rows: [row('1', '老剧', 1000)] });
+  state.episodeImpl = id => ({ series_title: `剧 ${id}`, ...eps(3) });
+  await downloader.check(); // 建基准
+  assert.equal(state.enqueues.length, 0);
+
+  // 用户在手机上移出收藏夹，过几秒再收藏回来：剧号不变，收藏时间变新。
+  state.rows = [row('1', '老剧', 60000)];
+  const result = await downloader.check();
+
+  assert.equal(result.added.length, 1);
+  assert.equal(result.added[0].seriesId, '1');
+  assert.equal(result.added[0].count, 3);
+  assert.equal(state.enqueues.length, 1);
+});
+
+test('重新收藏成功后记录新时间，下一轮不再重复', async () => {
+  const { downloader, state } = harness({ rows: [row('7', '老剧', 1000)] });
+  state.episodeImpl = id => ({ series_title: `剧 ${id}`, ...eps(2) });
+  await downloader.check();
+
+  state.rows = [row('7', '老剧', 60000)];
+  const first = await downloader.check();
+  assert.equal(first.added.length, 1);
+
+  const second = await downloader.check();
+  assert.equal(second.added.length, 0, '同一收藏时间只应下载一次');
+  assert.equal(state.enqueues.length, 1);
+});
+
+test('重新收藏后下载失败，下一轮会继续重试', async () => {
+  const { downloader, state } = harness({ rows: [row('8', '老剧', 1000)] });
+  await downloader.check();
+
+  state.rows = [row('8', '老剧', 60000)];
+  state.episodeImpl = () => { throw new Error('拉分集超时'); };
+  const failed = await downloader.check();
+  assert.equal(failed.added.length, 0);
+  assert.equal(failed.failed.length, 1);
+
+  state.episodeImpl = id => ({ series_title: `剧 ${id}`, ...eps(2) });
+  const retried = await downloader.check();
+  assert.equal(retried.added.length, 1, '失败不能吃掉重新收藏的判定');
+  assert.equal(state.enqueues.length, 1);
+});
+
+test('手动标记重新下载后会立刻重新入队', async () => {
+  const { downloader, state } = harness({ rows: [row('9', '老剧', 1000)] });
+  state.episodeImpl = id => ({ series_title: `剧 ${id}`, ...eps(2) });
+  await downloader.check();
+  assert.equal(state.enqueues.length, 0);
+
+  const marked = downloader.redownload('9');
+  assert.equal(marked.success, true);
+
+  const result = await downloader.check();
+  assert.equal(result.added.length, 1);
+  assert.equal(result.added[0].seriesId, '9');
+  assert.equal(state.enqueues.length, 1);
+});
+
+test('未建立基准时手动标记重新下载会报错', async () => {
+  const { downloader } = harness({ rows: [row('1', '老剧', 1000)] });
+  const result = downloader.redownload('1');
+
+  assert.equal(result.success, false);
+  assert.match(result.error, /尚未启动/);
+});
+
+test('剧号无效时手动标记重新下载会报错', async () => {
+  const { downloader } = harness({ rows: [] });
+  await downloader.check(); // 建立空基准
+
+  const result = downloader.redownload('not-a-id');
+  assert.equal(result.success, false);
+  assert.match(result.error, /剧号无效/);
+});
+
+test('少量重新收藏仍正常下载，安全阀只挡批量时间变化', async () => {
+  const { downloader, state } = harness({
+    rows: [row('1', 'A', 1000), row('2', 'B', 1000), row('3', 'C', 1000)],
+  });
+  state.episodeImpl = id => ({ series_title: id, ...eps(1) });
+  await downloader.check();
+
+  // 3 部重新收藏，远低于安全阀阈值
+  state.rows = [row('1', 'A', 60000), row('2', 'B', 60000), row('3', 'C', 60000)];
+  const result = await downloader.check();
+
+  assert.equal(result.added.length, 3);
+  assert.equal(state.enqueues.length, 3);
+});
+
+test('收藏时间批量变新时按接口抖动处理：只更新记录、不下载', async () => {
+  const rows = Array.from({ length: 30 }, (_, i) => row(String(i), `剧 ${i}`, 1000));
+  const { downloader, state } = harness({ rows });
+  await downloader.check(); // 30 部基准
+
+  // 一次性全部变新，超过安全阀阈值
+  state.rows = rows.map((item, i) => row(String(i), item.series_title, 60000 + i));
+  const burst = await downloader.check();
+
+  assert.equal(burst.success, true);
+  assert.equal(burst.skipped, true);
+  assert.equal(burst.reason, 'timestamp-burst');
+  assert.equal(burst.added.length, 0);
+  assert.equal(state.enqueues.length, 0, '批量时间变化不能触发整库重下');
+
+  // 抖动处理后记录已更新，下一轮不该再判为新增
+  const again = await downloader.check();
+  assert.equal(again.added.length, 0);
+});

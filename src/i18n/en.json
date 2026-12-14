@@ -1486,5 +1486,13 @@
   "自定义源未返回有效 JSON 或 XML": "Custom source did not return valid JSON or XML",
   "自定义源 XML 包含不受支持的声明": "Custom source XML contains unsupported declarations",
   "该剧没有可直接播放的视频直链分集，不支持网页解析": "No directly playable video stream episodes found; webpage parsing is not supported.",
-  "单次导入数量超过上限，请精简后再导入": "Too many entries in a single import. Reduce the list and try again."
+  "单次导入数量超过上限，请精简后再导入": "Too many entries in a single import. Reduce the list and try again.",
+  "重新下载": "Download again",
+  "重新下载这部剧": "Download this series again",
+  "已加入下载队列": "Added to the download queue",
+  "已标记，下次检测会加入队列": "Marked; it will be queued on the next check",
+  "重新下载失败": "Re-download failed",
+  "剧号无效": "Invalid series ID",
+  "收藏夹自动下载机尚未启动，请先启动监听": "Favorites auto-downloader is not running. Start monitoring first.",
+  "收藏时间批量变化，已跳过本轮": "Bulk collection-time change detected; this round was skipped."
 }

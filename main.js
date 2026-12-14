@@ -5319,6 +5319,13 @@ ipcMain.handle('favorite-auto-download-reset', async () => {
   const snapshot = favoriteAutoDownloader.reset();
   return { success: true, ...snapshot };
 });
+// 手动把一部剧标记为重新下载：删掉已处理记录后立刻检测一次，
+// 让用户点完就能看到入队结果，不必等下一轮 10 分钟。
+ipcMain.handle('favorite-auto-download-redownload', async (_event, seriesId) => {
+  const marked = favoriteAutoDownloader.redownload(seriesId);
+  if (!marked.success) return marked;
+  return favoriteAutoDownloader.check({ force: true, trigger: 'manual' });
+});
 
 // ===== IPC：设置 =====
 ipcMain.handle('select-folder', async () => {

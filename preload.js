@@ -231,6 +231,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   favoriteAutoDownloadStart: () => ipcRenderer.invoke('favorite-auto-download-start'),
   favoriteAutoDownloadStop: () => ipcRenderer.invoke('favorite-auto-download-stop'),
   favoriteAutoDownloadReset: () => ipcRenderer.invoke('favorite-auto-download-reset'),
+  favoriteAutoDownloadRedownload: (seriesId) => ipcRenderer.invoke('favorite-auto-download-redownload', seriesId),
   onFavoriteAutoDownloadStatus: (listener) => {
     ipcRenderer.on('favorite-auto-download-status', (_event, payload) => listener(payload));
     return () => ipcRenderer.removeAllListeners('favorite-auto-download-status');

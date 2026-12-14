@@ -195,6 +195,21 @@ export default function AccountManagement({ active = true }) {
     finally { setBusy(false); }
   };
 
+  // 官方收藏夹里已处理的剧，手动标一次重新下载：用于不想去手机上
+  // 移出再收藏，或官方没有刷新收藏时间的情况。
+  const redownload = async row => {
+    if (!active || busy) return;
+    setBusy(true); setError('');
+    try {
+      const result = await window.electronAPI.favoriteAutoDownloadRedownload?.(row.series_id);
+      if (!result?.success) throw new Error(result?.error || '重新下载失败');
+      const queued = Array.isArray(result.added) ? result.added.length : 0;
+      showToast(queued ? '已加入下载队列' : '已标记，下次检测会加入队列');
+    } catch (failure) {
+      setError(failure.message || '重新下载失败');
+    } finally { setBusy(false); }
+  };
+
   useEffect(() => {
     if (active) load();
     return () => { request.current++; historyRequest.current++; };
@@ -293,6 +308,9 @@ export default function AccountManagement({ active = true }) {
                 </button>
                 <button type="button" className="account-view-button" disabled={busy} title={t("查看分集与下载")} aria-label={t(`查看《${row.series_title}》的分集与下载`)} onClick={() => openDrawer(row)}>
                   <Eye size={14} /><span>{t("查看")}</span>
+                </button>
+                <button type="button" className="account-view-button" disabled={busy} title={t("重新下载这部剧")} aria-label={t("重新下载这部剧")} onClick={() => redownload(row)}>
+                  <RefreshCw size={14} /><span>{t("重新下载")}</span>
                 </button>
               </li>)}</ul>)}
             {!favoriteQuery.trim() && visibleFavorites.length > favoriteLimit && (
