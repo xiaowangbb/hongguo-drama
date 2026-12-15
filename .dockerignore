@@ -1,4 +1,4 @@
-# Hongguo Drama 8.6: official release source.
+# Hongguo Drama 8.9 (local fork): NAS headless service with Web console.
 **
 !Dockerfile
 !package.json
@@ -9,8 +9,12 @@
 !server/
 !server/**
 !src/
+!src/store.js
 !src/native/
 !src/native/**
+!vendor/
+!vendor/source-modules/
+!vendor/source-modules/**
 !build/
 !build/ffmpeg/
 !build/ffmpeg/linux-x64/

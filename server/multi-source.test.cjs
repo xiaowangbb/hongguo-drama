@@ -28,11 +28,11 @@ test('剧集标识校验放行红果数字 ID 与带前缀的外部来源', () =
   assert.throws(() => seriesId('bad id'), /剧集标识无效/);
 });
 
-test('来源目录名按来源前缀归类，红果官方留在根目录', () => {
+test('来源目录名按来源前缀归类，红果官方归入「红果短剧」子目录', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hongguo-folder-'));
   try {
     const store = new Storage(path.join(root, 'data'), path.join(root, 'downloads'));
-    assert.equal(store.sourceFolder('7709737637719837721'), '');
+    assert.equal(store.sourceFolder('7709737637719837721'), '红果短剧');
     assert.equal(store.sourceFolder(MODULE_ID), '第三方来源');
     assert.equal(store.sourceFolder('dramabox:12'), 'DramaBox');
     assert.equal(store.sourceFolder('reelshort:12'), 'ReelShort');
@@ -70,12 +70,13 @@ test('剧集目录按来源分层，且外部来源用哈希后缀避免非法�
     const store = new Storage(path.join(root, 'data'), path.join(root, 'downloads'));
     const dir = store.directory({ seriesId: MODULE_ID, seriesTitle: '合租的夏天' });
     assert.equal(path.basename(path.dirname(dir)), '第三方来源');
-    assert.equal(path.basename(dir), '合租的夏天_1329fbe11d3b');
+    assert.equal(path.basename(dir), '合租的夏天-1329fbe11d3b');
     // 目录名里不能出现冒号等非法字符。
     assert.ok(!path.basename(dir).includes(':'));
 
     const official = store.directory({ seriesId: '7709737637719837721', seriesTitle: '红果剧' });
-    assert.equal(path.dirname(official), store.root, '红果官方剧集直接落在下载根目录');
+    assert.equal(path.dirname(official), path.join(store.root, '红果短剧'), '红果官方剧集落在「红果短剧」子目录（与桌面端一致）');
+    assert.equal(path.basename(official), '红果剧-915d0311e874');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 

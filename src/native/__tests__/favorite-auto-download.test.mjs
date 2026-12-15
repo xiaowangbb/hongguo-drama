@@ -392,3 +392,83 @@ test('收藏时间批量变新时按接口抖动处理：只更新记录、不�
   const again = await downloader.check();
   assert.equal(again.added.length, 0);
 });
+
+test('状态持久化：重启后基准与已处理记录仍在，新收藏照常触发', async () => {
+  const state = {
+    rows: [row('1', '老剧一', 1000), row('2', '老剧二', 2000)],
+    saved: null,
+    enqueues: [],
+  };
+  const make = () => createFavoriteAutoDownloader({
+    getController: () => ({ favorites: async () => ({ success: true, signedIn: true, results: state.rows }) }),
+    fetchEpisodes: async seriesId => ({ series_title: `剧 ${seriesId}`, ...eps(2) }),
+    enqueue: async payload => { state.enqueues.push(payload); return payload.episodes.length; },
+    send: () => {},
+    persistence: { load: () => state.saved, save: next => { state.saved = JSON.parse(JSON.stringify(next)); } },
+  });
+
+  const first = make();
+  await first.check();
+  assert.equal(state.saved.version, 1);
+  assert.deepEqual(state.saved.baseline.sort(), ['1', '2']);
+  assert.equal(state.saved.handled.length, 2);
+  assert.equal(state.saved.persistent, undefined);
+  assert.equal(first.snapshot().persistent, true);
+
+  // 模拟容器重启：新实例从磁盘状态恢复
+  const restarted = make();
+  assert.equal(restarted.snapshot().ready, true);
+  assert.equal(restarted.snapshot().baselineCount, 2);
+  const same = await restarted.check();
+  assert.equal(same.added.length, 0);
+  assert.equal(state.enqueues.length, 0, '重启后已处理的收藏不能被再次下载');
+
+  // 停机期间新加入收藏也能被发现
+  state.rows = [...state.rows, row('3', '新剧', 3000)];
+  const next = await restarted.check();
+  assert.deepEqual(next.added.map(item => item.seriesId), ['3']);
+  assert.equal(state.enqueues.length, 1);
+});
+
+test('持久化：redownload 与 reset 都会同步写回存储', async () => {
+  const state = { rows: [row('1', '老剧', 1000)], saved: null, enqueues: [] };
+  const make = () => createFavoriteAutoDownloader({
+    getController: () => ({ favorites: async () => ({ success: true, signedIn: true, results: state.rows }) }),
+    fetchEpisodes: async seriesId => ({ series_title: `剧 ${seriesId}`, ...eps(1) }),
+    enqueue: async payload => { state.enqueues.push(payload); return payload.episodes.length; },
+    send: () => {},
+    persistence: { load: () => state.saved, save: next => { state.saved = JSON.parse(JSON.stringify(next)); } },
+  });
+
+  const first = make();
+  await first.check();
+  assert.equal(first.redownload('1').success, true);
+  assert.deepEqual(state.saved.handled, [], 'redownload 后已处理记录应立即持久化删除');
+
+  const restarted = make();
+  const result = await restarted.check();
+  assert.deepEqual(result.added.map(item => item.seriesId), ['1']);
+  assert.equal(state.enqueues.length, 1);
+
+  restarted.reset();
+  assert.equal(state.saved.baseline, null);
+  assert.deepEqual(state.saved.handled, []);
+  const afterReset = make();
+  assert.equal(afterReset.snapshot().ready, false, 'reset 后重启应重新建立基准');
+});
+
+test('持久化状态损坏或保存失败不影响检测', async () => {
+  const downloader = createFavoriteAutoDownloader({
+    getController: () => ({ favorites: async () => ({ success: true, signedIn: true, results: [row('1')] }) }),
+    fetchEpisodes: async () => ({ series_title: '剧', ...eps(1) }),
+    enqueue: async payload => payload.episodes.length,
+    send: () => {},
+    persistence: { load: () => ({ version: 99, baseline: ['bad'] }), save: () => { throw new Error('disk full'); } },
+    log: () => {},
+  });
+  assert.equal(downloader.snapshot().ready, false, '版本不匹配的旧状态应忽略');
+  const result = await downloader.check();
+  assert.equal(result.success, true);
+  assert.equal(result.baseline, true);
+  assert.equal(result.baselineCount, 1);
+});

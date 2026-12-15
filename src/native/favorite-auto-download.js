@@ -5,8 +5,10 @@
 //
 // 几个刻意的设计决定：
 //
-// 1. 基准只存在内存，不落盘。用户明确要求「仅本次运行有效」——
+// 1. 基准默认只存在内存，不落盘。桌面端用户明确要求「仅本次运行有效」——
 //    重启后重新建基准，避免把上次运行的历史状态当成既定事实。
+//    常驻服务端需要跨重启保留基准，所以额外提供可选的 persistence 钩子；
+//    不传时行为与桌面端完全一致（纯内存）。
 //
 // 2. 基准取「首次成功读到」而不是「首次尝试」。账号未登录、网络失败、
 //    收藏夹为空都不能当基准——否则第一秒的空列表会让随后拉到的整个
@@ -37,8 +39,11 @@ const MAX_READDED_PER_ROUND = 20;
  * @param {(seriesId: string) => Promise<object>} deps.fetchEpisodes 取分集详情
  * @param {(payload: object) => Promise<object>} deps.enqueue 入队下载
  * @param {(payload: object) => void} deps.send 推给渲染进程
+ * @param {{ load?: () => object | null, save?: (state: object) => void }} [deps.persistence]
+ *        可选状态持久化（服务端常驻进程用）；不传则基准仅存内存
  */
-function createFavoriteAutoDownloader({ getController, fetchEpisodes, enqueue, send, log = () => {} }) {
+function createFavoriteAutoDownloader({ getController, fetchEpisodes, enqueue, send, log = () => {}, persistence = null, intervalMs = POLL_INTERVAL_MS }) {
+  const pollIntervalMs = Number(intervalMs) > 0 ? Number(intervalMs) : POLL_INTERVAL_MS;
   // null = 还没建立基准。建立之后是 Set<series_id>。
   let baseline = null;
   // 已处理的剧号 → 处理到那一刻的收藏时间（collectedAt，毫秒）。
@@ -56,6 +61,48 @@ function createFavoriteAutoDownloader({ getController, fetchEpisodes, enqueue, s
   let lastAdded = [];
   let totalAutoDownloaded = 0;
 
+  /** 读取上次持久化的状态；损坏或版本不符时忽略并记录日志，不阻止启动。 */
+  function restorePersisted() {
+    if (!persistence || typeof persistence.load !== 'function') return;
+    let state;
+    try { state = persistence.load(); }
+    catch (error) { log(`[FavoriteAuto] 读取持久化状态失败：${String(error?.message || error)}`); return; }
+    if (!state || typeof state !== 'object' || state.version !== 1) return;
+    const ids = Array.isArray(state.baseline)
+      ? state.baseline.map(String).filter(id => /^\d{1,30}$/.test(id))
+      : null;
+    baseline = ids ? new Set(ids) : null;
+    const pairs = Array.isArray(state.handled) ? state.handled : [];
+    for (const pair of pairs) {
+      if (!Array.isArray(pair) || pair.length < 2) continue;
+      const id = String(pair[0]);
+      if (!/^\d{1,30}$/.test(id)) continue;
+      handled.set(id, Number(pair[1]) || 0);
+    }
+    lastCheckAt = Number(state.lastCheckAt) || 0;
+    lastAdded = Array.isArray(state.lastAdded) ? state.lastAdded.slice(0, 50) : [];
+    totalAutoDownloaded = Number(state.totalAutoDownloaded) || 0;
+    lastError = typeof state.lastError === 'string' ? state.lastError.slice(0, 300) : '';
+  }
+
+  /** 把当前状态写回持久化层；失败只记日志，不影响本轮检测。 */
+  function persist() {
+    if (!persistence || typeof persistence.save !== 'function') return;
+    try {
+      persistence.save({
+        version: 1,
+        baseline: baseline ? [...baseline] : null,
+        handled: [...handled.entries()],
+        lastCheckAt,
+        lastAdded,
+        totalAutoDownloaded,
+        lastError,
+      });
+    } catch (error) {
+      log(`[FavoriteAuto] 保存持久化状态失败：${String(error?.message || error)}`);
+    }
+  }
+
   function snapshot() {
     return {
       ready: baseline !== null,
@@ -66,7 +113,8 @@ function createFavoriteAutoDownloader({ getController, fetchEpisodes, enqueue, s
       lastAdded,
       totalAutoDownloaded,
       polling: timer !== null,
-      intervalMinutes: POLL_INTERVAL_MS / 60000,
+      intervalMinutes: pollIntervalMs / 60000,
+      persistent: Boolean(persistence && typeof persistence.save === 'function'),
     };
   }
 
@@ -109,6 +157,7 @@ function createFavoriteAutoDownloader({ getController, fetchEpisodes, enqueue, s
         lastError = '';
         lastAdded = [];
         log(`[FavoriteAuto] 建立基准：${baseline.size} 部`);
+        persist();
         publish();
         return { success: true, baseline: true, count: baseline.size, ...snapshot() };
       }
@@ -134,6 +183,7 @@ function createFavoriteAutoDownloader({ getController, fetchEpisodes, enqueue, s
         lastCheckAt = Date.now();
         lastError = '收藏时间批量变化，已跳过本轮';
         log(`[FavoriteAuto] 收藏时间批量变化 ${reAdded.length} 部，按接口抖动处理，本轮不下载`);
+        persist();
         publish();
         return { success: true, added: [], skipped: true, reason: 'timestamp-burst', ...snapshot() };
       }
@@ -143,6 +193,7 @@ function createFavoriteAutoDownloader({ getController, fetchEpisodes, enqueue, s
 
       if (!fresh.length) {
         lastAdded = [];
+        persist();
         publish();
         return { success: true, added: [], checked: rows.length, ...snapshot() };
       }
@@ -173,6 +224,7 @@ function createFavoriteAutoDownloader({ getController, fetchEpisodes, enqueue, s
           const result = await enqueue({
             seriesId,
             seriesTitle: detail.series_title || row.series_title,
+            cover: detail.cover || row.cover || '',
             episodes: usable.map(ep => ({
               vid: String(ep.vid),
               vid_index: Number(ep.vid_index) || 0,
@@ -201,11 +253,13 @@ function createFavoriteAutoDownloader({ getController, fetchEpisodes, enqueue, s
         lastError = `${failed.length} 部未能入队：${failed[0].error}`;
       }
       log(`[FavoriteAuto] 检测到 ${fresh.length} 部新增，成功 ${added.length} 部，失败 ${failed.length} 部`);
+      persist();
       publish();
       return { success: true, added, failed, checked: rows.length, ...snapshot() };
     } catch (error) {
       lastError = String(error?.message || error);
       lastCheckAt = Date.now();
+      persist();
       publish();
       return { success: false, error: lastError, ...snapshot() };
     } finally {
@@ -218,7 +272,7 @@ function createFavoriteAutoDownloader({ getController, fetchEpisodes, enqueue, s
     timer = setInterval(() => {
       // 定时轮询不 force：基准未建立时会自动建立。
       check({ trigger: 'poll' }).catch(() => {});
-    }, POLL_INTERVAL_MS);
+    }, pollIntervalMs);
     // Node 的 timer 不应阻止进程退出。
     if (typeof timer.unref === 'function') timer.unref();
     publish();
@@ -240,6 +294,7 @@ function createFavoriteAutoDownloader({ getController, fetchEpisodes, enqueue, s
     lastError = '';
     lastCheckAt = 0;
     totalAutoDownloaded = 0;
+    persist();
     publish();
     return snapshot();
   }
@@ -254,8 +309,11 @@ function createFavoriteAutoDownloader({ getController, fetchEpisodes, enqueue, s
     if (!/^\d{1,30}$/.test(id)) return { success: false, error: '剧号无效', ...snapshot() };
     if (baseline === null) return { success: false, error: '收藏夹自动下载机尚未启动，请先启动监听', ...snapshot() };
     handled.delete(id);
+    persist();
     return { success: true, ...snapshot() };
   }
+
+  restorePersisted();
 
   return { check, start, stop, reset, redownload, snapshot, isRunning: () => running };
 }

@@ -1,21 +1,28 @@
-# Hongguo Drama 8.6 official release source; Docker is not an 8.6 Release attachment.
+# Hongguo Drama 8.9 (local fork): NAS headless service (linux/amd64).
+# 下载根默认指向本 NAS 的实际路径；可用 .env 的 HONGGUO_DOWNLOADS 覆盖。
 services:
   hongguo:
-    image: hongguo-drama:8.0
+    image: hongguo-drama:8.9
     platform: linux/amd64
     user: "${PUID:-1000}:${PGID:-1000}"
     ports:
-      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-3000}:3000"
+      - "${BIND_ADDRESS:-0.0.0.0}:${PORT:-3000}:3000"
     environment:
       HONGGUO_TOKEN: "${HONGGUO_TOKEN:?请设置至少32字符的随机访问令牌}"
+      DOWNLOAD_CONCURRENCY: "${DOWNLOAD_CONCURRENCY:-2}"
+      NAME_FORMAT: "${NAME_FORMAT:-集数 标题}"
+      DOWNLOAD_METADATA: "${DOWNLOAD_METADATA:-1}"
+      FAVORITE_AUTO: "${FAVORITE_AUTO:-1}"
+      FAVORITE_POLL_MINUTES: "${FAVORITE_POLL_MINUTES:-10}"
+      FAVORITE_QUALITY: "${FAVORITE_QUALITY:-auto}"
     volumes:
       - "${HONGGUO_DATA:-./docker-data}:/data"
-      - "${HONGGUO_DOWNLOADS:?请设置已挂载NAS的绝对路径}:/downloads"
+      - "${HONGGUO_DOWNLOADS:-/vol2/1000/Resource_library/A-TV_series/0短剧}:/downloads"
     restart: unless-stopped
     init: true
     read_only: true
     tmpfs:
-      - /tmp:size=64m,mode=1777
+      - /tmp:size=128m,mode=1777
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     stop_grace_period: 45s

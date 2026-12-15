@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { DEFAULT_NAME_FORMAT, OFFICIAL_SOURCE_FOLDER, sanitizeFolderName, episodeFilename, seriesDirectory, truncateNameBytes } = require('./naming.cjs');
 
 const ID = /^[a-f0-9-]{36}$/;
 const statuses = new Set(['queued', 'running', 'completed', 'failed', 'cancelled', 'interrupted']);
@@ -85,6 +86,7 @@ class Storage {
   constructor(dataRoot, downloadRoot, options = {}) {
     this.dataRoot = path.resolve(dataRoot); this.root = path.resolve(downloadRoot);
     this.folderOverrides = readFolderOverrides(options.folderOverrides);
+    this.nameFormat = String(options.nameFormat || process.env.NAME_FORMAT || DEFAULT_NAME_FORMAT).trim() || DEFAULT_NAME_FORMAT;
     for (const dir of [this.dataRoot, this.root]) {
       fs.mkdirSync(dir, { recursive: true });
       if (fs.lstatSync(dir).isSymbolicLink()) throw fail('挂载目录不可是符号链接');
@@ -102,6 +104,7 @@ class Storage {
         if (!ID.test(task.id) || seen.has(task.id) || !validSeriesId(task.seriesId) || !['download', 'merge'].includes(task.type) || !statuses.has(task.status)) throw fail('任务记录损坏');
         if (task.type === 'download' && (!validSeriesId(task.vid) || !Number.isInteger(task.episodeIndex) || task.episodeIndex < 1 || !['auto', '720p', '1080p'].includes(task.quality))) throw fail('下载记录损坏');
         if (task.type === 'merge' && (!Array.isArray(task.taskIds) || task.taskIds.some(id => !ID.test(id)))) throw fail('合并记录损坏');
+        if (task.type === 'merge' && task.filename != null && (typeof task.filename !== 'string' || path.basename(task.filename) !== task.filename || !task.filename.endsWith('.mp4'))) throw fail('合并记录损坏');
         seen.add(task.id);
         if (task.status === 'running') { task.status = 'interrupted'; task.error = '服务已重启，请手动重试'; }
         this.tasks.push(task);
@@ -142,7 +145,8 @@ class Storage {
     catch { return; }
     for (const entry of entries) {
       if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
-      if (!/_\d{1,30}$/.test(entry.name) && !/_[0-9a-f]{12}$/.test(entry.name)) continue;
+      // 兼容旧命名（剧名_剧号 / 剧名_哈希）与桌面命名（剧名-哈希）。
+      if (!/_(?:\d{1,30}|[0-9a-f]{12})$/.test(entry.name) && !/-[0-9a-f]{12}$/.test(entry.name)) continue;
       const directory = path.join(root, entry.name);
       let children;
       try { children = fs.readdirSync(directory, { withFileTypes: true }); }
@@ -159,7 +163,7 @@ class Storage {
   }
   /** 本程序会用到的来源子目录名白名单。 */
   sourceFolderNames() {
-    const names = new Set();
+    const names = new Set([OFFICIAL_SOURCE_FOLDER]);
     for (const [prefix, label] of Object.entries(this.folderOverrides)) names.add(safeTitle(label));
     for (const label of ['DramaBox', 'ReelShort', '河马短剧', '西饭短剧', '自定义来源', '第三方来源']) names.add(label);
     try {
@@ -170,7 +174,7 @@ class Storage {
   }
   directory(task) {
     this.checkRoot();
-    const dir = path.join(this.root, this.sourceFolder(task.seriesId), `${safeTitle(task.seriesTitle)}_${safeIdSuffix(task.seriesId)}`);
+    const dir = seriesDirectory(this.root, this.sourceFolder(task.seriesId), task.seriesId, task.seriesTitle);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true, mode: 0o750 });
     const stat = fs.lstatSync(dir);
     if (!stat.isDirectory() || stat.isSymbolicLink() || fs.realpathSync(dir) !== dir) throw fail('剧集目录不可是符号链接', 409);
@@ -178,7 +182,7 @@ class Storage {
   }
   /**
    * 下载根目录下的来源子目录名。与桌面端 main.js 的 sourceFolderName 对齐：
-   * 红果官方剧集直接放在根目录，其余来源各自一个子目录，便于按来源整理与清理。
+   * 红果官方落在「红果短剧」子目录，其余来源各自一个子目录。
    * 目录名可通过 SOURCE_FOLDERS 覆盖（JSON），键是来源前缀，值是目录名。
    */
   sourceFolder(seriesId) {
@@ -196,11 +200,22 @@ class Storage {
       const label = moduleLabel(id);
       return label ? safeTitle(label) : '第三方来源';
     }
-    return '';
+    return OFFICIAL_SOURCE_FOLDER;
+  }
+  /** 桌面端合并文件名：<剧名>_合集.mp4，重名时追加 (2)、(3)… */
+  uniqueMergeName(seriesId, seriesTitle) {
+    const directory = this.directory({ seriesId, seriesTitle });
+    const base = truncateNameBytes(`${sanitizeFolderName(seriesTitle) || '未命名短剧'}_合集`, 180) || '未命名短剧_合集';
+    const used = new Set(this.tasks.filter(task => task.type === 'merge' && task.filename).map(task => task.filename));
+    let name = `${base}.mp4`;
+    for (let number = 2; fs.existsSync(path.join(directory, name)) || used.has(name); number++) name = `${base} (${number}).mp4`;
+    return name;
   }
   artifactPath(task) {
     if (!ID.test(task.id)) throw fail('任务标识无效');
-    const name = task.type === 'merge' ? `合并_${task.id}.mp4` : `第${String(task.episodeIndex).padStart(3, '0')}集_${task.id}.mp4`;
+    const name = task.type === 'merge'
+      ? (task.filename && path.basename(task.filename) === task.filename && task.filename.endsWith('.mp4') ? task.filename : `合并_${task.id}.mp4`)
+      : episodeFilename({ nameFormat: this.nameFormat, seriesTitle: task.seriesTitle, episode: { vid_index: task.episodeIndex, title: task.episodeTitle || '' } });
     return path.join(this.directory(task), name);
   }
   output(task) {

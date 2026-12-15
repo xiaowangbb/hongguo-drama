@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <meta name="referrer" content="no-referrer">
-  <title>红果短剧 · NAS 下载</title>
+  <title>红果短剧 · NAS 常驻服务</title>
   <link rel="stylesheet" href="/styles.css">
   <script src="/app.js" defer></script>
 </head>
@@ -13,8 +13,8 @@
   <section id="login" class="login-shell" aria-labelledby="login-title">
     <form id="login-form" class="login-form">
       <span class="brand-mark" aria-hidden="true">红果</span>
-      <h1 id="login-title">把短剧存进 NAS</h1>
-      <p>搜索剧集、批量下载，再将已完成的分集合并。</p>
+      <h1 id="login-title">NAS 短剧服务</h1>
+      <p>搜索下载、红果账号收藏夹自动下载、任务与来源管理。</p>
       <label for="token">访问令牌</label>
       <input id="token" type="password" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="输入部署时设置的访问令牌">
       <p class="hint">由 NAS 管理员设置，无默认密码。令牌仅保留在当前页面内存，刷新后需重新输入。</p>
@@ -25,18 +25,43 @@
 
   <div id="app" hidden>
     <header class="app-header">
-      <a class="brand" href="#search"><span class="brand-mark" aria-hidden="true">红果</span><span>红果短剧<small>NAS 下载</small></span></a>
+      <a class="brand" href="#overview"><span class="brand-mark" aria-hidden="true">红果</span><span>红果短剧<small>NAS 常驻服务</small></span></a>
       <div class="connection"><span id="connection-status">已连接</span><button id="logout" class="quiet" type="button">断开连接</button></div>
     </header>
     <nav class="navigation" aria-label="主导航">
-      <button type="button" data-view="search" aria-pressed="true">搜索剧集</button>
+      <button type="button" data-view="overview" aria-pressed="true">概览</button>
+      <button type="button" data-view="search" aria-pressed="false">搜索下载</button>
       <button type="button" data-view="tasks" aria-pressed="false">下载任务 <span id="task-count" class="count">0</span></button>
-      <button type="button" data-view="api" aria-pressed="false">API 使用</button>
+      <button type="button" data-view="account" aria-pressed="false">红果账号</button>
+      <button type="button" data-view="auto" aria-pressed="false">自动下载</button>
+      <button type="button" data-view="sources" aria-pressed="false">来源管理</button>
+      <button type="button" data-view="system" aria-pressed="false">系统 / API</button>
     </nav>
     <main>
       <p id="notice" class="notice" role="status" hidden></p>
-      <section id="view-search" aria-labelledby="search-title">
-        <div class="section-heading"><div><h1 id="search-title">搜索剧集</h1><p>下载在 NAS 后台继续，关闭页面不影响任务。</p></div></div>
+
+      <section id="view-overview" aria-labelledby="overview-title">
+        <div class="section-heading">
+          <div><h1 id="overview-title">服务概览</h1><p>常驻下载队列、红果账号与收藏夹自动下载状态。</p></div>
+          <button id="overview-refresh" type="button">刷新</button>
+        </div>
+        <div id="overview-cards" class="stat-grid"></div>
+        <div class="card">
+          <div class="card-heading"><h2>快捷操作</h2></div>
+          <div class="button-row">
+            <button id="overview-check" class="primary" type="button">立即检测收藏夹</button>
+            <button id="overview-tasks" type="button">查看下载任务</button>
+            <button id="overview-account" type="button">管理红果账号</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-heading"><h2>最近自动下载</h2></div>
+          <div id="overview-recent" class="mini-list"></div>
+        </div>
+      </section>
+
+      <section id="view-search" aria-labelledby="search-title" hidden>
+        <div class="section-heading"><div><h1 id="search-title">搜索下载</h1><p>下载在 NAS 后台继续，关闭页面不影响任务。</p></div></div>
         <form id="search-form" class="search-form">
           <label class="sr-only" for="query">剧名或关键词</label>
           <input id="query" type="search" required maxlength="100" placeholder="输入剧名或关键词" autocomplete="off">
@@ -58,7 +83,7 @@
               <div class="selection-toolbar"><span id="selection-count">已选 0 集</span><div><button id="select-all" type="button" class="quiet">全选</button><button id="clear-selection" type="button" class="quiet">清空</button></div></div>
               <div id="episodes" class="episodes" role="group" aria-label="选择分集"></div>
               <div class="download-toolbar"><label for="quality">下载画质</label><select id="quality"><option value="auto">自动</option><option value="1080p">1080P</option><option value="720p">720P</option></select><button id="download" type="button" class="primary" disabled>下载选中分集</button></div>
-              <p class="hint">保存到部署时挂载的下载目录。实际画质与可用性取决于片源。</p>
+              <p class="hint">保存到挂载目录的 <code>红果短剧/剧名-哈希</code>，文件名与桌面端一致。实际画质与可用性取决于片源。</p>
             </div>
           </section>
         </div>
@@ -72,26 +97,93 @@
         <p class="hint">取消只停止当前任务，保留已完成文件。合并保留原分集；输出位置见任务详情。</p>
       </section>
 
-      <section id="view-api" class="api-page" aria-labelledby="api-title" hidden>
-        <h1 id="api-title">API 使用</h1>
-        <p>让脚本与 NAS 自动化调用相同功能。所有请求都需要访问令牌。</p>
-        <h2>连接与鉴权</h2>
-        <p>服务地址：<code id="api-origin"></code>。在请求头添加 <code>Authorization: Bearer &lt;访问令牌&gt;</code>，JSON 请求添加 <code>Content-Type: application/json</code>。</p>
-        <p>令牌等同管理权限，请通过可信局域网或 HTTPS 访问；不要把令牌放进链接。</p>
-        <pre><code id="api-example"></code></pre>
-        <h2>接口速查</h2>
-        <div class="table-scroll"><table><thead><tr><th>方法与路径</th><th>用途 / 请求正文</th></tr></thead><tbody>
-          <tr><td><code>GET /api/status</code></td><td>验证令牌、查看下载目录与版本</td></tr>
-          <tr><td><code>GET /api/search?q=剧名&amp;page=1</code></td><td>搜索，结果位于 <code>results</code></td></tr>
-          <tr><td><code>GET /api/series/:seriesId</code></td><td>剧集详情，<code>series.episodes</code> 提供分集 <code>vid</code></td></tr>
-          <tr><td><code>POST /api/downloads</code></td><td><code>{"seriesId":"剧集ID","episodeIds":["分集vid"],"quality":"auto"}</code></td></tr>
-          <tr><td><code>GET /api/tasks</code></td><td>下载与合并状态，结果位于 <code>tasks</code></td></tr>
-          <tr><td><code>POST /api/tasks/:id/retry</code></td><td>重试失败、取消或中断的任务，正文 <code>{}</code></td></tr>
-          <tr><td><code>POST /api/tasks/:id/cancel</code></td><td>取消等待或运行中的任务，正文 <code>{}</code></td></tr>
-          <tr><td><code>POST /api/merge</code></td><td><code>{"taskIds":["下载任务ID1","下载任务ID2"]}</code>，至少两个同剧已完成分集</td></tr>
-          <tr><td><code>GET /api/files/:taskId</code></td><td>获取已登记的完成文件，仍需鉴权；也可直接从 NAS 挂载目录读取</td></tr>
-        </tbody></table></div>
-        <p class="hint">画质支持 <code>auto</code>、<code>720p</code>、<code>1080p</code>。接口返回 <code>success</code>；失败原因位于 <code>error</code>。本服务仅提供红果来源，不提供账号登录与在线播放。</p>
+      <section id="view-account" aria-labelledby="account-title" hidden>
+        <div class="section-heading"><div><h1 id="account-title">红果账号</h1><p>扫码登录后，服务端可读取官方收藏夹并交给自动下载机处理。</p></div></div>
+        <div class="card">
+          <div id="account-summary" class="account-summary">正在读取账号状态…</div>
+          <div class="button-row">
+            <button id="account-login" class="primary" type="button">扫码登录</button>
+            <button id="account-logout" type="button" hidden>退出登录</button>
+            <button id="favorites-refresh" type="button" hidden>刷新收藏夹</button>
+          </div>
+          <div id="login-box" class="qr-box" hidden>
+            <img id="login-qr" alt="红果登录二维码">
+            <p id="login-status" class="hint">请使用红果 App 扫码并在手机上确认</p>
+            <button id="login-cancel" type="button">取消登录</button>
+          </div>
+          <p id="account-error" class="error" role="alert" hidden></p>
+        </div>
+        <div class="card">
+          <div class="tabs">
+            <button type="button" data-account-tab="favorites" aria-pressed="true">官方收藏夹 <span id="favorites-count"></span></button>
+            <button type="button" data-account-tab="history" aria-pressed="false">观看记录</button>
+          </div>
+          <p id="account-list-hint" class="hint">已收藏的剧不会自动下载；移出后重新收藏会刷新收藏时间，可触发自动下载。也可点击「重新下载」立即入队。</p>
+          <p id="account-list-status" class="hint" role="status"></p>
+          <div id="account-list" class="account-list"></div>
+        </div>
+      </section>
+
+      <section id="view-auto" aria-labelledby="auto-title" hidden>
+        <div class="section-heading"><div><h1 id="auto-title">收藏夹自动下载</h1><p>以磁盘保存的基准为准，定时比对官方收藏夹，发现新剧整部下载。</p></div></div>
+        <div id="auto-summary" class="stat-grid"></div>
+        <div class="card">
+          <p id="auto-error" class="error" role="alert" hidden></p>
+          <div class="button-row">
+            <button id="auto-start" class="primary" type="button">启动监听</button>
+            <button id="auto-stop" type="button">停止监听</button>
+            <button id="auto-check" type="button">立即检测</button>
+            <button id="auto-reset" type="button">重置基准</button>
+          </div>
+          <p class="hint">基准与已处理记录保存在 <code>/data/favorite-auto-state.json</code>，容器重启后仍然有效；停机期间新加入的收藏会在下次检测时自动下载。重置基准会清空记录，下次检测会重新建立且不会下载。</p>
+        </div>
+        <div class="card">
+          <div class="card-heading"><h2>最近自动下载</h2></div>
+          <div id="auto-recent" class="mini-list"></div>
+        </div>
+      </section>
+
+      <section id="view-sources" aria-labelledby="sources-title" hidden>
+        <div class="section-heading"><div><h1 id="sources-title">来源管理</h1><p>控制搜索下载可用的来源；红果官方始终启用。</p></div><button id="sources-refresh" type="button">刷新</button></div>
+        <p id="sources-status" class="hint" role="status"></p>
+        <div id="source-list" class="source-list"></div>
+        <p class="hint">关闭的来源不参与搜索与下载，正在运行的相关任务会中断。开关保存在 <code>/data/app-data.json</code>，重启后保持。</p>
+      </section>
+
+      <section id="view-system" aria-labelledby="system-title" hidden>
+        <div class="section-heading"><div><h1 id="system-title">系统 / API</h1><p>运行状态、存储与自动化接口说明。</p></div><button id="system-refresh" type="button">刷新</button></div>
+        <div id="system-grid" class="stat-grid"></div>
+        <div class="card api-page">
+          <h2>连接与鉴权</h2>
+          <p>服务地址：<code id="api-origin"></code>。在请求头添加 <code>Authorization: Bearer &lt;访问令牌&gt;</code>，JSON 请求添加 <code>Content-Type: application/json</code>。</p>
+          <p class="hint">令牌等同管理权限，请通过可信局域网或 HTTPS 访问；不要把令牌放进链接。</p>
+          <pre><code id="api-example"></code></pre>
+          <h2>接口速查</h2>
+          <div class="table-scroll"><table><thead><tr><th>方法与路径</th><th>用途 / 请求正文</th></tr></thead><tbody>
+            <tr><td><code>GET /api/status</code></td><td>验证令牌、查看并发数、命名模板与自动下载开关</td></tr>
+            <tr><td><code>GET /api/system</code></td><td>版本、运行资源、存储容量、任务统计、账号与自动下载状态</td></tr>
+            <tr><td><code>GET /api/search?q=剧名&amp;page=1&amp;source=</code></td><td>搜索，结果位于 <code>results</code></td></tr>
+            <tr><td><code>GET /api/series/:seriesId</code></td><td>剧集详情，<code>series.episodes</code> 提供分集 <code>vid</code></td></tr>
+            <tr><td><code>POST /api/downloads</code></td><td><code>{"seriesId":"剧集ID","episodeIds":["分集vid"],"quality":"auto"}</code></td></tr>
+            <tr><td><code>GET /api/tasks</code></td><td>下载与合并状态，结果位于 <code>tasks</code></td></tr>
+            <tr><td><code>POST /api/tasks/:id/retry</code></td><td>重试失败、取消或中断的任务，正文 <code>{}</code></td></tr>
+            <tr><td><code>POST /api/tasks/:id/cancel</code></td><td>取消等待或运行中的任务，正文 <code>{}</code></td></tr>
+            <tr><td><code>POST /api/merge</code></td><td><code>{"taskIds":["下载任务ID1","下载任务ID2"]}</code>，至少两个同剧已完成分集</td></tr>
+            <tr><td><code>GET /api/account/status</code></td><td>红果账号登录状态</td></tr>
+            <tr><td><code>POST /api/account/login/start</code></td><td>获取登录二维码（返回 <code>loginId</code> 与 <code>image</code>）</td></tr>
+            <tr><td><code>POST /api/account/login/poll</code></td><td><code>{"loginId":"..."}</code>，轮询扫码结果</td></tr>
+            <tr><td><code>POST /api/account/login/cancel</code></td><td><code>{"loginId":"..."}</code>，取消扫码</td></tr>
+            <tr><td><code>POST /api/account/logout</code></td><td>退出登录并清空自动下载基准，正文 <code>{}</code></td></tr>
+            <tr><td><code>GET /api/account/favorites</code></td><td>官方收藏夹列表</td></tr>
+            <tr><td><code>GET /api/auto/status</code></td><td>自动下载状态快照</td></tr>
+            <tr><td><code>POST /api/auto/check</code></td><td><code>{"force":true}</code>，立即检测一次</td></tr>
+            <tr><td><code>POST /api/auto/start</code> / <code>stop</code> / <code>reset</code></td><td>启动或停止定时监听、重置基准，正文 <code>{}</code></td></tr>
+            <tr><td><code>POST /api/auto/redownload</code></td><td><code>{"seriesId":"剧号"}</code>，把一部剧重新入队下载</td></tr>
+            <tr><td><code>GET /api/sources</code> / <code>POST /api/sources/toggle</code></td><td>来源清单 / <code>{"id":"来源id","enabled":true}</code></td></tr>
+            <tr><td><code>GET /api/files/:taskId</code></td><td>获取已登记的完成文件，仍需鉴权；也可直接从 NAS 挂载目录读取</td></tr>
+          </tbody></table></div>
+          <p class="hint">画质支持 <code>auto</code>、<code>720p</code>、<code>1080p</code>。接口返回 <code>success</code>；失败原因位于 <code>error</code>。</p>
+        </div>
       </section>
     </main>
     <footer>红果短剧 · <span id="version"></span><span id="download-root"></span></footer>
