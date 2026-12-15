@@ -5,7 +5,7 @@ const { pipeline } = require('node:stream/promises');
 const { Transform } = require('node:stream');
 const axios = require('axios');
 const hongguo = require('../src/native/hongguo');
-const { webMediaRequestOptions } = require('../src/native/web-media-guard');
+const { webMediaRequestOptions, isPublicMediaUrl } = require('../src/native/web-media-guard');
 const { fakeIpRequestOptions } = require('../src/native/local-dns');
 const { remuxHls } = require('../src/native/hls-media');
 const { meetsDownloadQuality } = require('../src/native/download-quality');
@@ -40,14 +40,28 @@ async function verify(file, quality, signal, expectedDuration = 0) {
 // 第三方来源各自用不同的 CDN，且实际取流域名不在来源脚本的 manifest.hosts 里
 // （那里写的是站点域名，不是 CDN 域名），因此改用通用的公网地址校验
 // （fakeIpRequestOptions）——它同样拒绝私网地址，只是不限域名。
-const OFFICIAL_CDN = ['qznovelvod.com', 'fqnovelvod.com', 'douyinvod.com', 'bytecdn.cn', 'bytecdn.com', 'ibytedtos.com', 'bdcgslb.com'];
+const OFFICIAL_CDN = ['qznovelvod.com', 'fqnovelvod.com', 'douyinvod.com', 'idouyinvod.com', 'bytecdn.cn', 'bytecdn.com', 'ibytedtos.com', 'bdcgslb.com'];
 
+function allowedHost(url, domains) {
+  return domains.some(domain => url.hostname === domain || url.hostname.endsWith(`.${domain}`));
+}
+function safeHttps(url) {
+  return url.protocol === 'https:' && !url.username && !url.password && (!url.port || url.port === '443');
+}
 function mediaGuard(value, domains = OFFICIAL_CDN) {
   const url = new URL(value);
-  if (url.protocol !== 'https:' || url.username || url.password || (url.port && url.port !== '443') || !domains.some(domain => url.hostname === domain || url.hostname.endsWith(`.${domain}`))) throw fail('片源不属于允许的 HTTPS CDN');
+  if (!safeHttps(url) || !allowedHost(url, domains)) throw fail('片源不属于允许的 HTTPS CDN');
   const guarded = webMediaRequestOptions(value);
   const redirect = guarded.beforeRedirect;
-  return { ...guarded, proxy: false, beforeRedirect(options, response, request) { mediaGuard(new URL(response.headers.location, request.url).href, domains); redirect(options, response, request); } };
+  return { ...guarded, proxy: false, beforeRedirect(options, response, request) {
+    const target = new URL(response.headers.location, request.url);
+    // 官方 CDN 会把少量分集 302 到镜像域（如 *.free-lbv6.idouyinvod.com）。
+    // 初始取流地址仍必须在官方白名单；跳转目标除白名单外，额外放行
+    // 「HTTPS 443 + 公网地址」的本地 CDN 镜像（webMediaRequestOptions 的
+    // lookup 仍会锁定解析结果在公网，防止私网 SSRF 与 DNS rebinding）。
+    if (!safeHttps(target) || (!allowedHost(target, domains) && !isPublicMediaUrl(target.href))) throw fail('片源不属于允许的 HTTPS CDN');
+    redirect(options, response, request);
+  } };
 }
 
 /** 第三方来源的取流地址：只校验指向公网，不限域名。 */

@@ -75,6 +75,12 @@ test('CDN guard blocks arbitrary destinations and redirect escapes', () => {
   const redirected = mediaGuard('https://v.bdcgslb.com/video.mp4');
   assert.throws(() => redirected.beforeRedirect({}, { headers: { location: 'https://127.0.0.1/' } }, { url: 'https://v.bdcgslb.com/video.mp4' }));
   assert.throws(() => guard.beforeRedirect({}, { headers: { location: 'https://127.0.0.1/' } }, { url: 'https://v.qznovelvod.com/a' }));
+  // 官方 CDN 302 到抖音镜像域 / 未知第三方 CDN 镜像：允许 HTTPS 公网目标，但仍拦截非 HTTPS 与内网。
+  assert.doesNotThrow(() => guard.beforeRedirect({}, { headers: { location: 'https://61-54-15-232-nefded16.free-lbv6.idouyinvod.com/v6-reading-videocdn.qznovelvod.com/video.mp4' } }, { url: 'https://v6-reading-videocdn.qznovelvod.com/a' }));
+  assert.doesNotThrow(() => guard.beforeRedirect({}, { headers: { location: 'https://mirror.example-cdn.test/video.mp4' } }, { url: 'https://v.qznovelvod.com/a' }));
+  assert.throws(() => guard.beforeRedirect({}, { headers: { location: 'http://mirror.example-cdn.test/video.mp4' } }, { url: 'https://v.qznovelvod.com/a' }), /片源不属于允许的 HTTPS CDN/);
+  assert.throws(() => guard.beforeRedirect({}, { headers: { location: 'https://192.168.1.10/video.mp4' } }, { url: 'https://v.qznovelvod.com/a' }), /片源不属于允许的 HTTPS CDN/);
+  assert.doesNotThrow(() => mediaGuard('https://v6-reading-videocdn.qznovelvod.com/a'));
 });
 test('cancel state is persisted before abort and late completion cannot revive it', async t => {
   let abortedStatus, release;
