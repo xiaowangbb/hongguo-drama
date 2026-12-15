@@ -111,7 +111,7 @@ let pendingUpdateOperations = 0;
 let quitCleanup = null;
 let quitReady = false;
 let mergeTempCleanup = null;
-const UPDATE_BLOCKED_CHANNELS = new Set(['hongguo-download-batch', 'download-single-episode', 'download-following-episodes', 'download-series-to-nas', 'retry-task', 'retry-tasks', 'resume-all', 'merge-series', 'transcode-for-playback', 'prepare-online-play', 'start-casting', 'save-settings', 'set-boss-key', 'favorite-auto-download-check', 'favorite-auto-download-start']);
+const UPDATE_BLOCKED_CHANNELS = new Set(['hongguo-download-batch', 'download-single-episode', 'download-following-episodes', 'download-series-to-nas', 'retry-task', 'retry-tasks', 'resume-all', 'merge-series', 'transcode-for-playback', 'prepare-online-play', 'start-casting', 'save-settings', 'set-boss-key', 'favorite-auto-download-check', 'favorite-auto-download-start', 'favorite-auto-download-stop', 'favorite-auto-download-set-enabled']);
 const ipcMain = {
   ...createIpcBoundary({
     rawIpcMain,
@@ -303,6 +303,8 @@ function getDefaultSettings() {
     watch_notifications_enabled: false,
     // 实验：红果 App 搜索优先；失败/空结果自动回退官网 API。
     search_app_enabled: false,
+    // 收藏夹自动下载机开关：开启后常驻监听，重启应用自动恢复。
+    favorite_auto_download_enabled: false,
     // ===== 网络代理 =====
     // proxy_enabled: 是否启用代理（关闭时忽略系统代理，直连）
     // proxy_mode:    system=跟随系统/环境变量 · custom=手动指定 · direct=强制直连
@@ -5267,7 +5269,14 @@ accountController = createAccountController({
   upsertSeriesRegistry,
   saveSeriesRegistry,
   navigateToPlayer,
-  send: (...args) => sendToRenderer(...args),
+  send: (channel, ...args) => {
+    // 登录成功后若开关已开启，立刻检测一次，不必等下一轮 10 分钟。
+    if (channel === 'account-updated' && args[0]?.signedIn === true
+      && favoriteAutoEnabled() && favoriteAutoDownloader) {
+      void favoriteAutoDownloader.check({ trigger: 'manual' }).catch(() => {});
+    }
+    sendToRenderer(channel, ...args);
+  },
   applyProxyToSession: ses => applyProxyToSession(proxyManager.desired || resolveProxyConfig(getCurrentSettings()), [ses]),
   // 退出账号时清掉自动下载机的基准，避免换账号后新收藏被当成已处理。
   // 用可选链：本行执行时下载机实例尚未创建（定义在下方）。
@@ -5276,9 +5285,26 @@ accountController = createAccountController({
 
 // ===== 官方收藏夹自动下载机 =====
 // 以本次启动首次成功读到收藏夹为基准，之后每 10 分钟比对一次，新剧自动整部下载。
-// 基准仅存内存（用户要求本次运行有效），重启后重新建立。
-// 先声明再赋值：accountController 的 onLogout 需要引用它，而那个创建语句在上面。
+// 基准仅存内存（桌面端本次运行有效），重启后重新建立；开关状态保存在设置里，
+// 重新打开应用后自动恢复监听。
+// 先声明再赋值：accountController 的 onLogout/send 需要引用它，而那个创建语句在上面。
 let favoriteAutoDownloader = null;
+let favoriteAutoStartupResolved = false;
+
+function favoriteAutoEnabled() {
+  try { return getCurrentSettings().favorite_auto_download_enabled === true; }
+  catch (_) { return false; }
+}
+
+function persistFavoriteAutoEnabled(enabled) {
+  try {
+    store.updateSettings(settings => { settings.favorite_auto_download_enabled = enabled === true; });
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: `保存开关设置失败：${safeErrorText(error?.message || error)}` };
+  }
+}
+
 favoriteAutoDownloader = createFavoriteAutoDownloader({
   getController: () => accountController,
   // 与 search-resolve 走同一条取分集路径：都会顺手 upsertSeriesRegistry，
@@ -5289,42 +5315,66 @@ favoriteAutoDownloader = createFavoriteAutoDownloader({
     return data;
   },
   enqueue: payload => enqueueEpisodes(payload),
-  send: (...args) => sendToRenderer(...args),
+  send: (channel, payload) => {
+    if (channel === 'favorite-auto-download-status') {
+      sendToRenderer(channel, { enabled: favoriteAutoEnabled(), ...payload });
+    } else sendToRenderer(channel, payload);
+  },
   log: message => console.log(message),
 });
 
-let favoriteAutoTimer = null;
+function favoriteAutoStatus(extra = {}) {
+  return {
+    success: extra.success !== false,
+    enabled: favoriteAutoEnabled(),
+    ...extra,
+    ...favoriteAutoDownloader.snapshot(),
+  };
+}
 
-ipcMain.handle('favorite-auto-download-status', async () => ({ success: true, ...favoriteAutoDownloader.snapshot() }));
+// 统一切换入口：落盘开关 → 启停状态机定时器 → 开启时立刻检测一次（建立基准/补齐离线新增）。
+async function applyFavoriteAutoEnabled(enabled, { runCheck = true } = {}) {
+  const next = enabled === true;
+  const saved = persistFavoriteAutoEnabled(next);
+  if (!saved.success) return favoriteAutoStatus({ success: false, error: saved.error });
+  favoriteAutoStartupResolved = true;
+  if (!next) {
+    favoriteAutoDownloader.stop();
+    return favoriteAutoStatus();
+  }
+  const wasPolling = favoriteAutoDownloader.snapshot().polling === true;
+  favoriteAutoDownloader.start();
+  if (runCheck && !wasPolling) {
+    try {
+      const result = await favoriteAutoDownloader.check({ trigger: 'start' });
+      // 检测失败（未登录/网络）不算开关失败：开关已开启、监听仍在跑，错误由面板展示。
+      return { ...favoriteAutoStatus(result), success: true };
+    } catch (error) {
+      return { ...favoriteAutoStatus(), success: true, error: safeErrorText(error?.message || error) };
+    }
+  }
+  return favoriteAutoStatus();
+}
+
+ipcMain.handle('favorite-auto-download-status', async () => favoriteAutoStatus());
 ipcMain.handle('favorite-auto-download-check', async (_event, options = {}) => {
   const result = await favoriteAutoDownloader.check({ force: options?.force === true, trigger: 'manual' });
-  return result;
+  return { ...result, enabled: favoriteAutoEnabled() };
 });
-ipcMain.handle('favorite-auto-download-start', async () => {
-  if (!favoriteAutoTimer) {
-    favoriteAutoTimer = setInterval(() => {
-      favoriteAutoDownloader.check({ trigger: 'poll' }).catch(() => {});
-    }, FAVORITE_AUTO_INTERVAL_MS);
-    favoriteAutoTimer.unref?.();
-  }
-  // 开机即检测一次：这次会建立基准（或在已有基准时补齐离线期间的新剧）。
-  favoriteAutoDownloader.check({ trigger: 'start' }).catch(() => {});
-  return { success: true, polling: true, ...favoriteAutoDownloader.snapshot() };
-});
-ipcMain.handle('favorite-auto-download-stop', async () => {
-  if (favoriteAutoTimer) { clearInterval(favoriteAutoTimer); favoriteAutoTimer = null; }
-  return { success: true, polling: false, ...favoriteAutoDownloader.snapshot() };
-});
+ipcMain.handle('favorite-auto-download-set-enabled', async (_event, enabled) => applyFavoriteAutoEnabled(enabled));
+ipcMain.handle('favorite-auto-download-start', async () => applyFavoriteAutoEnabled(true));
+ipcMain.handle('favorite-auto-download-stop', async () => applyFavoriteAutoEnabled(false));
 ipcMain.handle('favorite-auto-download-reset', async () => {
   const snapshot = favoriteAutoDownloader.reset();
-  return { success: true, ...snapshot };
+  return { success: true, enabled: favoriteAutoEnabled(), ...snapshot };
 });
 // 手动把一部剧标记为重新下载：删掉已处理记录后立刻检测一次，
 // 让用户点完就能看到入队结果，不必等下一轮 10 分钟。
 ipcMain.handle('favorite-auto-download-redownload', async (_event, seriesId) => {
   const marked = favoriteAutoDownloader.redownload(seriesId);
   if (!marked.success) return marked;
-  return favoriteAutoDownloader.check({ force: true, trigger: 'manual' });
+  const result = await favoriteAutoDownloader.check({ force: true, trigger: 'manual' });
+  return { ...result, enabled: favoriteAutoEnabled() };
 });
 
 // ===== IPC：设置 =====
@@ -5334,7 +5384,7 @@ ipcMain.handle('select-folder', async () => {
   return result.filePaths[0];
 });
 
-const SETTINGS_KEYS = ['root', 'name_format', 'max_concurrent', 'download_quality', 'download_metadata', 'export_text', 'auto_delete_watched', 'compat_mode', 'fast_conversion', 'cache_next_episode', 'playback_source_order', 'picture_in_picture_mode', 'stealth_wake_region', 'show_danmaku_controls', 'app_updates_enabled', 'watch_updates_enabled', 'watch_sequels_enabled', 'watch_notifications_enabled', 'search_app_enabled', 'proxy_enabled', 'proxy_mode', 'proxy_host', 'proxy_port', 'proxy_username', 'proxy_password'];
+const SETTINGS_KEYS = ['root', 'name_format', 'max_concurrent', 'download_quality', 'download_metadata', 'export_text', 'auto_delete_watched', 'compat_mode', 'fast_conversion', 'cache_next_episode', 'playback_source_order', 'picture_in_picture_mode', 'stealth_wake_region', 'show_danmaku_controls', 'app_updates_enabled', 'watch_updates_enabled', 'watch_sequels_enabled', 'watch_notifications_enabled', 'search_app_enabled', 'favorite_auto_download_enabled', 'proxy_enabled', 'proxy_mode', 'proxy_host', 'proxy_port', 'proxy_username', 'proxy_password'];
 
 function normalizeTextExportKinds(value) {
   return { danmaku: value?.danmaku === true, comments: value?.comments === true, reviews: value?.reviews === true };
@@ -6466,6 +6516,14 @@ function ensureBackgroundSchedules() {
     watchHistoryTimerStarted = true;
     setTimeout(() => { if (!proxyStartupFallback) void refreshWatchHistory(); }, 10000).unref();
     setInterval(() => { if (!proxyStartupFallback) void refreshWatchHistory(); }, 15 * 60 * 1000).unref();
+  }
+  if (!favoriteAutoStartupResolved) {
+    favoriteAutoStartupResolved = true;
+    if (favoriteAutoEnabled()) {
+      void applyFavoriteAutoEnabled(true, { runCheck: true }).then(result => {
+        if (result.success === false) console.warn('[FavoriteAuto] 自动恢复监听失败:', result.error);
+      }).catch(() => {});
+    }
   }
 }
 

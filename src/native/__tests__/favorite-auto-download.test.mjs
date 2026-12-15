@@ -472,3 +472,37 @@ test('持久化状态损坏或保存失败不影响检测', async () => {
   assert.equal(result.baseline, true);
   assert.equal(result.baselineCount, 1);
 });
+
+test('start/stop 后快照的 polling 如实反映定时器状态', () => {
+  const { downloader, state } = harness({ rows: [row('1')] });
+  assert.equal(downloader.snapshot().polling, false);
+  downloader.start();
+  assert.equal(downloader.snapshot().polling, true);
+  assert.equal(state.events[state.events.length - 1].payload.polling, true);
+  downloader.stop();
+  assert.equal(downloader.snapshot().polling, false);
+  assert.equal(state.events[state.events.length - 1].payload.polling, false);
+});
+
+test('停止监听会让进行中的检测不再继续入队剩余剧集', async () => {
+  const { downloader, state } = harness({ rows: [row('1')] });
+  await downloader.check(); // 建基准
+
+  state.rows = [row('2', '要停的剧', 2000), row('3', '后面的剧', 3000)];
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let started;
+  const startedGate = new Promise(resolve => { started = resolve; });
+  state.episodeImpl = () => { started(); return gate.then(() => ({ series_title: '要停的剧', ...eps(2) })); };
+
+  const running = downloader.check();
+  await startedGate;
+  downloader.stop();
+  release();
+  const result = await running;
+
+  assert.equal(result.success, true);
+  assert.equal(result.stopped, true);
+  assert.equal(result.added.length, 0, '关掉开关后不能再入队');
+  assert.equal(state.enqueues.length, 0);
+});

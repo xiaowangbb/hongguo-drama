@@ -1494,5 +1494,12 @@
   "重新下载失败": "Re-download failed",
   "剧号无效": "Invalid series ID",
   "收藏夹自动下载机尚未启动，请先启动监听": "Favorites auto-downloader is not running. Start monitoring first.",
-  "收藏时间批量变化，已跳过本轮": "Bulk collection-time change detected; this round was skipped."
+  "收藏时间批量变化，已跳过本轮": "Bulk collection-time change detected; this round was skipped.",
+  "自动下载": "Auto-download",
+  "自动下载开关": "Auto-download switch",
+  "等待登录": "Waiting for sign-in",
+  "自动下载已关闭": "Auto-download turned off",
+  "自动下载已开启，暂无新收藏": "Auto-download is on; no new favorites yet",
+  "基准已重置，下次检测会重新建立": "Baseline reset; it will be rebuilt on the next check",
+  "切换自动下载失败": "Failed to toggle auto-download"
 }

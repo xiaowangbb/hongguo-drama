@@ -60,6 +60,9 @@ function createFavoriteAutoDownloader({ getController, fetchEpisodes, enqueue, s
   let lastError = '';
   let lastAdded = [];
   let totalAutoDownloaded = 0;
+  // 每次 stop()/reset() 递增：让正在飞行的 check 在下一部剧前收手，
+  // 避免「刚关开关，后台还在继续入队」。
+  let runGeneration = 0;
 
   /** 读取上次持久化的状态；损坏或版本不符时忽略并记录日志，不阻止启动。 */
   function restorePersisted() {
@@ -140,6 +143,7 @@ function createFavoriteAutoDownloader({ getController, fetchEpisodes, enqueue, s
   async function check({ force = false, trigger = 'poll' } = {}) {
     if (running) return { success: false, error: '正在检测中，请稍候', ...snapshot() };
     running = true;
+    const generation = runGeneration;
     try {
       const rows = await readFavorites();
       if (rows === null) {
@@ -204,15 +208,19 @@ function createFavoriteAutoDownloader({ getController, fetchEpisodes, enqueue, s
       const added = [];
       const failed = [];
       let consecutiveFailures = 0;
+      let stopped = false;
 
       for (const row of fresh) {
         const seriesId = String(row.series_id);
+        if (generation !== runGeneration) { stopped = true; break; }
         if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
           failed.push({ seriesId, title: row.series_title, error: '连续失败过多，本轮提前结束' });
           break;
         }
         try {
           const detail = await fetchEpisodes(seriesId);
+          // 拉分集期间用户关掉了开关：不再把这部剧塞进队列。
+          if (generation !== runGeneration) { stopped = true; break; }
           const episodes = Array.isArray(detail?.episodes) ? detail.episodes : [];
           // 只下未锁定的分集，与手动「查看」抽屉的规则一致。
           const usable = episodes.filter(ep => ep && ep.locked !== true);
@@ -252,10 +260,11 @@ function createFavoriteAutoDownloader({ getController, fetchEpisodes, enqueue, s
       if (failed.length) {
         lastError = `${failed.length} 部未能入队：${failed[0].error}`;
       }
+      if (stopped) log(`[FavoriteAuto] 监听已停止，本轮提前结束：已入队 ${added.length} 部`);
       log(`[FavoriteAuto] 检测到 ${fresh.length} 部新增，成功 ${added.length} 部，失败 ${failed.length} 部`);
       persist();
       publish();
-      return { success: true, added, failed, checked: rows.length, ...snapshot() };
+      return { success: true, added, failed, checked: rows.length, stopped, ...snapshot() };
     } catch (error) {
       lastError = String(error?.message || error);
       lastCheckAt = Date.now();
@@ -280,14 +289,19 @@ function createFavoriteAutoDownloader({ getController, fetchEpisodes, enqueue, s
   }
 
   function stop() {
-    if (timer) clearInterval(timer);
-    timer = null;
+    if (timer) {
+      clearInterval(timer);
+      timer = null;
+    }
+    // 即使没有定时器，也要让正在飞行的手动检测在下一部剧前停手。
+    runGeneration++;
     publish();
     return snapshot();
   }
 
   /** 清空基准，下次 check 会重新建立。用户退出账号或想重来时用。 */
   function reset() {
+    runGeneration++;
     baseline = null;
     handled = new Map();
     lastAdded = [];

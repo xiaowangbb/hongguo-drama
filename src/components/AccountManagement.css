@@ -65,41 +65,57 @@
 }
 @media (max-width: 640px) {
   .account-card { padding: 20px; }
+  .auto-dl-head { flex-wrap: wrap; }
   .account-page-actions .btn { flex: 1 1 160px; justify-content: center; }
   .account-history-heading { align-items: flex-start; flex-direction: column; }
   .account-history-heading label, .account-history-heading .input-field { width: 100%; }
   .account-history-action { display: none; }
 }
 
-/* ===== 收藏行：主按钮 + 「查看」按钮 ===== */
-/* 行内用 flex，让主按钮占据剩余宽度，「查看」贴在右侧。
-   注意：上面 `.account-history-list button` 会给行内**所有**按钮套上
-   width:100% / display:flex / gap:14px，特异性 (0,1,1)，比单个类名高。
-   所以这里的选择器必须带上 .account-history-list（(0,2,0)）并把
-   width 重置为 auto，否则「查看」也会撑满整行，把主按钮压成一条竖排。 */
+/* ===== 收藏行：主按钮 + 右侧操作列（查看 / 重新下载） ===== */
+/* 行用两列网格：主按钮占满剩余宽度，操作按钮竖排放在窄列里。
+   之前用 flex 时主按钮 flex-basis:auto 会按 max-content 参与压缩，
+   被长简介撑大后一路缩到 min-content（中文一字一行），标题被挤成竖排。
+   网格的 minmax(0, 1fr) 直接把剩余宽度分给主按钮，不再参与收缩计算。 */
 .account-history-list li.account-row-with-view {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 6px;
 }
 .account-history-list li.account-row-with-view > button:first-child {
-  flex: 1 1 auto;
-  width: auto;
+  width: 100%;
+  max-width: 100%;
   min-width: 0;
+}
+.account-row-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.account-row-with-view .account-history-copy small:first-of-type {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .account-history-list .account-view-button {
   flex: 0 0 auto;
   width: auto;
+  min-height: 0;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
-  padding: 6px 10px;
+  padding: 4px 8px;
   border: 1px solid var(--border);
   border-radius: 7px;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 11px;
+  line-height: 1.5;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -112,7 +128,7 @@
 /* 窄屏只留图标，避免挤压标题 */
 @media (max-width: 640px) {
   .account-history-list .account-view-button span { display: none; }
-  .account-history-list .account-view-button { padding: 6px 8px; }
+  .account-history-list .account-view-button { padding: 5px 7px; }
 }
 
 .account-load-more {
@@ -151,6 +167,16 @@
 .auto-dl-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .auto-dl-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
 .auto-dl-head p { margin: 6px 0 0; color: var(--text-secondary); font-size: 12px; line-height: 1.7; max-width: 62ch; }
+.auto-dl-controls { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; }
+/* 开关：外观用自定义轨道，原生 checkbox 保留给键盘与读屏。 */
+.auto-dl-switch { position: relative; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
+.auto-dl-switch input { position: absolute; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.auto-dl-switch-track { position: relative; flex: 0 0 auto; width: 36px; height: 20px; border-radius: 999px; background: var(--bg-inset); border: 1px solid var(--border); transition: background .15s ease, border-color .15s ease; }
+.auto-dl-switch-thumb { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-secondary); transition: transform .15s ease, background .15s ease; }
+.auto-dl-switch input:checked + .auto-dl-switch-track { background: var(--accent-soft); border-color: var(--accent); }
+.auto-dl-switch input:checked + .auto-dl-switch-track .auto-dl-switch-thumb { transform: translateX(16px); background: var(--accent); }
+.auto-dl-switch input:focus-visible + .auto-dl-switch-track { outline: 2px solid var(--accent); outline-offset: 2px; }
+.auto-dl-switch.is-disabled { opacity: .55; cursor: not-allowed; }
 /* 运行状态用颜色区分即可，不加动画，避免长时间停在页面上持续耗电。 */
 .auto-dl-state {
   flex: 0 0 auto;

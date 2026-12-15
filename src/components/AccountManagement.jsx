@@ -306,12 +306,14 @@ export default function AccountManagement({ active = true }) {
                   </span>
                   <span className="account-history-action"><Play size={14} />{t("打开")}</span>
                 </button>
-                <button type="button" className="account-view-button" disabled={busy} title={t("查看分集与下载")} aria-label={t(`查看《${row.series_title}》的分集与下载`)} onClick={() => openDrawer(row)}>
-                  <Eye size={14} /><span>{t("查看")}</span>
-                </button>
-                <button type="button" className="account-view-button" disabled={busy} title={t("重新下载这部剧")} aria-label={t("重新下载这部剧")} onClick={() => redownload(row)}>
-                  <RefreshCw size={14} /><span>{t("重新下载")}</span>
-                </button>
+                <div className="account-row-actions">
+                  <button type="button" className="account-view-button" disabled={busy} title={t("查看分集与下载")} aria-label={t(`查看《${row.series_title}》的分集与下载`)} onClick={() => openDrawer(row)}>
+                    <Eye size={14} /><span>{t("查看")}</span>
+                  </button>
+                  <button type="button" className="account-view-button" disabled={busy} title={t("重新下载这部剧")} aria-label={t("重新下载这部剧")} onClick={() => redownload(row)}>
+                    <RefreshCw size={14} /><span>{t("重新下载")}</span>
+                  </button>
+                </div>
               </li>)}</ul>)}
             {!favoriteQuery.trim() && visibleFavorites.length > favoriteLimit && (
               <div className="account-load-more">
