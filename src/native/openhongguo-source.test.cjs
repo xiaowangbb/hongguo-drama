@@ -1,3 +1,6 @@
+const os = require('node:os');
+const path = require('node:path');
+const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { axiosTransport, createLazyClient, createOpenhongguoSource } = require('./openhongguo-source');
@@ -266,4 +269,43 @@ test('openhongguo transport validates redirect Location instead of local proxy h
     { headers: { location: 'http://127.0.0.1/secret' } },
     { url: 'https://api.example/start' },
   ), { code: 'SECURITY_BLOCKED' });
+});
+
+test('openhongguo profile falls back to temp dir when config root is unwritable', () => {
+  const previousHome = process.env.HOME;
+  const previousXdg = process.env.XDG_CONFIG_HOME;
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ohg-profile-'));
+  try {
+    const blocker = path.join(temp, 'not-a-dir');
+    fs.writeFileSync(blocker, 'x');
+    // POSIX 非 Electron 路径按平台取 base：macOS 用 HOME，Linux 用 XDG_CONFIG_HOME。
+    process.env.HOME = blocker;
+    process.env.XDG_CONFIG_HOME = blocker;
+    const { profilePath } = require('./openhongguo-source');
+    assert.equal(profilePath(), path.join(os.tmpdir(), 'openhongguo', 'anonymous.json'));
+  } finally {
+    if (previousHome === undefined) delete process.env.HOME; else process.env.HOME = previousHome;
+    if (previousXdg === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = previousXdg;
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test('openhongguo profile stays under the configured base when writable', () => {
+  const previousHome = process.env.HOME;
+  const previousXdg = process.env.XDG_CONFIG_HOME;
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ohg-profile-'));
+  try {
+    process.env.HOME = temp;
+    process.env.XDG_CONFIG_HOME = temp;
+    const base = process.platform === 'darwin'
+      ? path.join(temp, 'Library', 'Application Support')
+      : temp;
+    const { profilePath } = require('./openhongguo-source');
+    assert.equal(profilePath(), path.join(base, 'openhongguo', 'anonymous.json'));
+    assert.ok(fs.statSync(path.join(base, 'openhongguo')).isDirectory());
+  } finally {
+    if (previousHome === undefined) delete process.env.HOME; else process.env.HOME = previousHome;
+    if (previousXdg === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = previousXdg;
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
 });

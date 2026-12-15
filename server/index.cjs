@@ -443,6 +443,11 @@ function createApp({
 if (require.main === module) {
   try {
     const dataRoot = process.env.DATA_DIR || '/data';
+    // openhongguo 的匿名设备档案默认写到 ~/.config，只读根文件系统的容器里
+    // 不可写会导致该来源永久失败。指定到 /data 下的持久化目录，重启后匿名
+    // 设备身份也能沿用。
+    if (!process.env.XDG_CONFIG_HOME) process.env.XDG_CONFIG_HOME = path.join(dataRoot, 'config');
+    try { fs.mkdirSync(process.env.XDG_CONFIG_HOME, { recursive: true, mode: 0o700 }); } catch (_) { /* profilePath 会回退出到临时目录 */ }
     // 第三方来源脚本需要 store 提供「已启用来源」列表；桌面端由设置界面写入，
     // 服务端由 Web 管理页或环境变量 MODULE_SOURCES 控制。默认启用全部。
     prepareModuleSources(dataRoot);

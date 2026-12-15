@@ -747,6 +747,7 @@ function describeListSourceError(error) {
   if (code === 'INVALID_OPTIONS') return '剧集编号无效';
   if (code === 'INVALID_RESPONSE') return '分集列表不完整或数据异常';
   if (code === 'CONTENT_UNAVAILABLE') return '剧集暂不可用';
+  if (/mkdir|anonymous\.json/.test(message) && /ENOENT|EACCES|EPERM|EROFS/.test(message)) return '匿名设备档案目录不可写';
   if (['ENOTFOUND', 'EAI_AGAIN', 'ECONNRESET', 'ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'EPIPE', 'ERR_NETWORK', 'TRANSPORT'].includes(code)) {
     return '网络连接失败';
   }

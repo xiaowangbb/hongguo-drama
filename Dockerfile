@@ -9,7 +9,8 @@ ENV NODE_ENV=production \
     NAME_FORMAT="集数 标题" \
     DOWNLOAD_METADATA=1 \
     FAVORITE_AUTO=1 \
-    FAVORITE_POLL_MINUTES=10
+    FAVORITE_POLL_MINUTES=10 \
+    XDG_CONFIG_HOME=/data/config
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force
 # Built and verified by the Linux release workflow; includes the ByteVC2 helper.

@@ -133,6 +133,7 @@ docker compose logs --tail=30
 | `app-data.json` | 应用设置与来源开关（`module_sources`） |
 | `account-session.bin` | 红果账号加密会话（`HGv1` + 12B IV + 16B tag + 密文，0600） |
 | `favorite-auto-state.json` | 自动下载基准、已处理收藏时间、上次检测、累计数量（version 1） |
+| `config/openhongguo/anonymous.json` | openhongguo 来源的匿名设备档案（0600；只读根文件系统下改存到 `/data/config`） |
 
 停止服务后备份整个 `/data` 与下载目录。崩溃时可能残留 `.download-*` / `.merge-*` 临时目录，管理员核对后可清理；不要删除已完成 MP4。
 

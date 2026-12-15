@@ -3,6 +3,7 @@
 
 const os = require('node:os');
 const path = require('node:path');
+const fs = require('node:fs');
 const axios = require('axios');
 const { throwIfAborted, withAbort } = require('./request-signal');
 const { normalizeDownloadQuality } = require('./download-quality');
@@ -16,6 +17,15 @@ function isSafeHttpsMediaUrl(value) {
   try { return new URL(String(value)).protocol === 'https:'; } catch { return false; }
 }
 
+function ensureProfileDir(dir) {
+  try {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 function profilePath() {
   try {
     const { app } = require('electron');
@@ -27,7 +37,12 @@ function profilePath() {
       : process.platform === 'darwin'
       ? path.join(home, 'Library', 'Application Support')
       : process.env.XDG_CONFIG_HOME || path.join(home, '.config');
-    return path.join(base, 'openhongguo', 'anonymous.json');
+    const primary = path.join(base, 'openhongguo');
+    // 容器常以只读根文件系统运行，~/.config 可能不可写。此处不处理会让
+    // 匿名设备注册直接抛 ENOENT，openhongguo 这一路永远不可用；
+    // 退到临时目录至少保证本次进程内可以正常注册和取流。
+    const dir = ensureProfileDir(primary) ? primary : path.join(os.tmpdir(), 'openhongguo');
+    return path.join(dir, 'anonymous.json');
   }
 }
 

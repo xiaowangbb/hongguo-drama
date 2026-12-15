@@ -113,9 +113,14 @@ function createServerFavoriteAuto({
       },
     }),
     fetchEpisodes: async seriesId => {
-      const detail = await hongguo.fetchEpisodeList(String(seriesId), { deadline: Date.now() + 25000 });
-      if (!detail || !Array.isArray(detail.episodes)) throw new Error('分集目录无效');
-      return detail;
+      try {
+        const detail = await hongguo.fetchEpisodeList(String(seriesId), { deadline: Date.now() + 25000 });
+        if (!detail || !Array.isArray(detail.episodes)) throw new Error('分集目录无效');
+        return detail;
+      } catch (error) {
+        log(`[FavoriteAuto] 取分集失败 series=${seriesId}：${error?.message || error}`);
+        throw error;
+      }
     },
     enqueue,
     send: (channel, payload) => log(`[FavoriteAuto] ${channel} ${JSON.stringify({ ready: payload.ready, baselineCount: payload.baselineCount, totalAutoDownloaded: payload.totalAutoDownloaded, lastError: payload.lastError })}`),
