@@ -56,11 +56,9 @@ test('查看按钮不得继承列表按钮的 flex 撑满行为', () => {
   assert.match(flexRule.body, /flex\s*:\s*0\s+0\s+auto/, '查看按钮应为 flex: 0 0 auto，不参与拉伸');
 });
 
-test('收藏行容器用 flex 且允许主按钮收缩', () => {
-  const liRules = rulesFor('account-row-with-view');
-  const flexRule = liRules.find(rule => /display\s*:\s*flex/.test(rule.body));
-  assert.ok(flexRule, '收藏行 li 必须是 flex 容器');
-  const mainRules = rulesFor('account-row-with-view');
-  assert.ok(mainRules.some(rule => /flex/.test(rule.body) && /button/.test(rule.selector)),
-    '主按钮需要独立的 flex 声明以占据剩余宽度');
+test('上游收藏行操作区用 flex 容器承载查看 / 重新下载按钮', () => {
+  const actionRules = rulesFor('.official-favorite-actions');
+  const flexRule = actionRules.find(rule => /display\s*:\s*flex/.test(rule.body));
+  assert.ok(flexRule, '收藏行操作区必须是 flex 容器');
+  assert.ok(rulesFor('.account-view-button').length > 0, '收藏行操作区需要 .account-view-button 样式');
 });

@@ -3,16 +3,46 @@
      每条必须写清：与主干的不同、新增功能、修复。
      禁止写入验证数据、测试结果、本地产物路径或安装包文件名等本地敏感信息。
      新条目统一插入在下方 INSERT 锚点的正下方。
-     基线：上游 jackotom/hongguo-drama 的 main = 77abfb4（8.9 / 8.9.0）。 -->
+     基线：上游 jackotom/hongguo-drama 的 main = 0c8cb07（9.9.2）。 -->
 
 ## 更新通报 · 本地定制版（相对上游 main）
 
 > **通报规则**：与上游 README 一样，每次更新把通报放在最上边；最新的排最上面，旧的往下排。
 > **内容边界**：只写与主干的差异、新增功能与修复，不写验证数据、本地产物路径、安装包文件名等本地敏感信息。
-> **当前基线**：上游 `jackotom/hongguo-drama` `main` = `77abfb4`（8.9 / `8.9.0`）；本地分支 `merge/7.9-smb-sources`，相对基线共 **59 个定制提交**（含 v7.9、v8.2、v8.3、v8.5、v8.9 五次上游合并）。所有上游提交均保留，可继续合并上游更新。
+> **当前基线**：上游 `jackotom/hongguo-drama` `main` = `0c8cb07`（9.9.2 / `9.9.2`）；本地分支 `merge/9.9-smb-sources`，保留全部本地定制提交（含 v7.9、v8.2、v8.3、v8.5、v8.9、v9.9 六次上游合并）。所有上游提交均保留，可继续合并上游更新。
 > **本 fork**：`https://github.com/xiaowangbb/hongguo-drama`
 
 <!-- ▼ INSERT-NEW-ENTRY-HERE：新通报插入在此行正下方，保持最新置顶 -->
+
+### 2026-12-17 · 合并上游 9.9.2：收藏与上新重构、多节点取源、离线弹幕与并发下载
+
+**与主干的不同**：上游本身不含本地定制的分季命名落盘、收藏夹自动下载机、官方收藏「查看分集抽屉 / 重新下载」按钮、第三方脚本来源（module 源）、SMB/NAS 容错与 Docker 常驻服务端；本次同步上游 8.9 → 9.9.2，并把这些本地能力重新移植到上游新架构上。
+
+**上游同步内容**
+
+- 账号页整合观看记录、收藏与上新、我的点赞、我的预约、我的消息；支持手机号短信登录与上行短信二次验证。
+- 官方收藏夹升级：收藏夹新建/重命名/删除、移动、归并同剧不同季、筛选与排序、取消收藏。
+- 取源体系改为 `app_race`（官方 App 多节点竞速）→ `app` → `web` 的顺序与可禁用开关；`sdk` / `openhongguo` 仅作为内部回退，不再出现在设置的可排序来源列表中。
+- 在线播放 / 下载画质选项扩展为 自动、1080p、720p、540p、360p 五档；第三方来源仍只支持自动清晰度。
+- 播放能力与体验：播放页关灯模式、按剧跳过片头片尾、观看进度同步、沉浸刷剧、播放页内嵌官方弹幕表情、双软件解码与诊断页、SQLite 本地数据库自愈。
+- 下载与离线：离线分块并发下载与后处理流水线、下载完成后保存离线弹幕 / 评论、下载完成列表校验改为分批异步校验。
+- 搜索：服务端官方搜索在 App 结果为空或失败时回落到签名 openhongguo 搜索，分页通道隔离并带取消信号。
+- 桌面端：托盘、鼠标穿透、窗口透明度、竖屏贴合、小窗模式与快捷键等桌面体验更新。
+
+**本地定制的保留与适配**
+
+- 分季命名落盘（`/Season N/SxxEyyy` 与 NFO/海报）、临时目录归属、NAS / SMB 容错逻辑全部保留。
+- 官方收藏页以上游新「收藏与上新 / OfficialFavorites」为底，重新移植：收藏行「查看」分集抽屉与批量下载、收藏行「重新下载」按钮、官方收藏夹自动下载机面板与主进程自动下载流程。
+- 第三方来源设置入口（ModuleSources）保留；第三方脚本来源的搜索、取分集与取播放地址接入继续保留。
+- 本地一次性关闭应用内更新的迁移逻辑保留；上游新增的播放 / 设置类 IPC 同步加入更新阻断白名单。
+- 本地新增的第三方来源评分排序保留，与上游集数排序、口味偏好过滤叠加使用时评分排序优先生效。
+- Docker 端保留本地账号、收藏自动下载、分季命名、任务批量管理等定制能力，并吸收上游的保存失败临时文件清理与官方搜索回落逻辑。
+
+**修复**
+
+- 修复保存失败时残留 `.tmp` 临时文件的问题。
+- 修复收藏行操作按钮样式适配新收藏列表结构，避免窄屏下标题被挤压。
+- 适配新取源顺序下网页缓存策略变化后的性能检查用例。
 
 ### 2026-12-16 · 桌面端与 Docker 端统一分季规范化落盘
 
@@ -644,30 +674,29 @@ This project is an unofficial desktop client independently maintained by an indi
 
 ## Download & Install
 
-**Current Release: v8.9** (internal `8.9.0`, desktop build `8.9.1`).
+**Current release: v9.8** (internal `9.8.0`, desktop build `9.8.1`).
 
-Highlights in v8.9:
+Highlights in v9.8:
 
-- Added **batch import & export for custom play sources** (#229): import via local `.json` / `.txt` / `.csv` files, public subscription list URLs, or pasted lists (supporting standard JSON, `api_site` / `sites` collections, and line-based text), with an inline preview panel for selection, normalized-URL deduplication (preserving existing source UUIDs), non-CMS plugin filtering, SSRF/1 MB stream guards, and JSON backup export.
-- Added **automatic MacCMS V10 XML compatibility** (linear-time parser with XXE/ReDoS protection) alongside JSON, and expanded direct media support to **MP4 / M3U8 / WebM / FLV / TS / MKV / MOV** with automatic local FFmpeg remux/transcode to standard MP4.
-- Includes v8.8's **macOS unsigned in-app self-replace updater** (users already on v8.8 can upgrade directly in-app).
-- Unified four-platform builds via GitHub Actions (unsigned/unnotarized macOS arm64 & x64, Windows x64, Linux x64 AppImage).
+- **Official Hongguo danmaku emojis with Emoji fallback (PR #250 by [@whuib](https://github.com/whuib)):** timeline danmaku and episode comment danmaku now render the 53 official Hongguo CDN PNG emojis on demand (anonymous CORS, no referrer), falling back seamlessly to system Emoji before load or on failure with fixed width placeholders and accurate multi-emoji lane width calculation.
+- **Completed missing emoji fallback mappings & input hardening:** added missing tokens such as `[KISS]`, `[求爆更]`, `[求关注]`, and `[马上有福]` (`🐎` fallback as official web CDN has no PNG for it), and hardened `danmakuLine` against empty or non-string inputs.
+- Four-platform builds remain GitHub Actions-only (unsigned/unnotarized macOS arm64 & x64, Windows x64, Linux x64 AppImage); the Release does not actively include source archives.
 
-| Platform | v8.9 Assets | Notes |
+| Platform | v9.8 Assets | Notes |
 |---|---|---|
-| **Apple Silicon Mac** (M1–M4, macOS 13+) | [DMG](https://github.com/jackotom/hongguo-drama/releases/download/v8.9/Hongguo-8.9-mac-arm64.dmg) · [ZIP](https://github.com/jackotom/hongguo-drama/releases/download/v8.9/hongguo-downloader-8.9-mac-arm64.zip) | Cloud build (unsigned/unnotarized); see First Launch below |
-| **Intel Mac** (x64, macOS 13+) | [DMG](https://github.com/jackotom/hongguo-drama/releases/download/v8.9/Hongguo-8.9-mac-x64.dmg) · [ZIP](https://github.com/jackotom/hongguo-drama/releases/download/v8.9/hongguo-downloader-8.9-mac-x64.zip) | Cloud build (unsigned/unnotarized); see First Launch below |
-| **Windows x64** | [Installer](https://github.com/jackotom/hongguo-drama/releases/download/v8.9/hongguo-downloader-8.9-win-x64-setup.exe) · [Portable EXE](https://github.com/jackotom/hongguo-drama/releases/download/v8.9/hongguo-downloader-8.9-win-x64.exe) · [Portable ZIP](https://github.com/jackotom/hongguo-drama/releases/download/v8.9/hongguo-downloader-8.9-win-x64.zip) | Cloud build; unsigned EXE |
-| **Linux x64** | [AppImage](https://github.com/jackotom/hongguo-drama/releases/download/v8.9/hongguo-downloader-8.9-linux-x64.AppImage) | Cloud build; mark executable before running |
+| **Apple Silicon Mac** (M1–M4, macOS 13+) | [DMG](https://github.com/jackotom/hongguo-drama/releases/download/v9.8/Hongguo-9.8-mac-arm64.dmg) · [ZIP](https://github.com/jackotom/hongguo-drama/releases/download/v9.8/hongguo-downloader-9.8-mac-arm64.zip) | Cloud build (unsigned/unnotarized); see First Launch below |
+| **Intel Mac** (x64, macOS 13+) | [DMG](https://github.com/jackotom/hongguo-drama/releases/download/v9.8/Hongguo-9.8-mac-x64.dmg) · [ZIP](https://github.com/jackotom/hongguo-drama/releases/download/v9.8/hongguo-downloader-9.8-mac-x64.zip) | Cloud build (unsigned/unnotarized); see First Launch below |
+| **Windows x64** | [Installer](https://github.com/jackotom/hongguo-drama/releases/download/v9.8/hongguo-downloader-9.8-win-x64-setup.exe) · [Portable EXE](https://github.com/jackotom/hongguo-drama/releases/download/v9.8/hongguo-downloader-9.8-win-x64.exe) · [Portable ZIP](https://github.com/jackotom/hongguo-drama/releases/download/v9.8/hongguo-downloader-9.8-win-x64.zip) | Cloud build; unsigned EXE |
+| **Linux x64** | [AppImage](https://github.com/jackotom/hongguo-drama/releases/download/v9.8/hongguo-downloader-9.8-linux-x64.AppImage) | Cloud build; mark executable before running |
 
-[v8.9 Release Page](https://github.com/jackotom/hongguo-drama/releases/tag/v8.9) · [SHA256](https://github.com/jackotom/hongguo-drama/releases/download/v8.9/SHA256SUMS.txt) · [Exact Source](https://github.com/jackotom/hongguo-drama/releases/download/v8.9/hongguo-drama-8.9-source.zip).
+[v9.8 Release Page](https://github.com/jackotom/hongguo-drama/releases/tag/v9.8) · [SHA256](https://github.com/jackotom/hongguo-drama/releases/download/v9.8/SHA256SUMS.txt).
 
 > **Android Phone APK / Android TV:** Please download from [N3urda/hongguoTV](https://github.com/N3urda/hongguoTV) (independently maintained).
 
 ### First Launch Tips
 
 > [!WARNING]
-> **macOS (v8.9 is unsigned / unnotarized)**
+> **macOS (v9.8 is unsigned / unnotarized)**
 >
 > macOS may report that the app is "damaged" or from an "unidentified developer" on first launch:
 > 1. Open the `.dmg` and drag the app into **Applications**.
@@ -680,7 +709,7 @@ Highlights in v8.9:
 | Platform | First Launch |
 |---|---|
 | **Windows** | If Microsoft Defender SmartScreen warns on the unsigned EXE, click **More info → Run anyway**. |
-| **Linux** | Make the AppImage executable and run it: `chmod +x hongguo-downloader-8.9-linux-x64.AppImage && ./hongguo-downloader-8.9-linux-x64.AppImage` |
+| **Linux** | Make the AppImage executable and run it: `chmod +x hongguo-downloader-9.8-linux-x64.AppImage && ./hongguo-downloader-9.8-linux-x64.AppImage` |
 
 ## Quick Start
 
@@ -705,7 +734,7 @@ All shortcuts can be customized in **Settings → Playback Shortcuts**.
 
 ## Preview
 
-![Hongguo Drama Preview](docs/screenshots/macos-v1.6-hot.jpg)
+![Hongguo Drama 9.9.1 discover view](docs/screenshots/macos-v9.9.1-discover.png)
 
 ## FAQ
 
@@ -734,4 +763,3 @@ For platform packaging, FFmpeg/x264 GPLv3 corresponding source packages, and rel
 ## License & Acknowledgments
 
 Licensed under **[GPL-3.0](LICENSE)**. See [NOTICE](NOTICE), [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), and [CONTRIBUTORS.md](CONTRIBUTORS.md) for upstream attributions and contributor credits.
-

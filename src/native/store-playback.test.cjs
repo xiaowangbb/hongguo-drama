@@ -145,3 +145,22 @@ test('updateSettings rolls back memory when the flush fails', t => {
   store.updateSettings(settings => { settings.app_updates_enabled = false; });
   assert.equal(store.getSettings().app_updates_enabled, false);
 });
+
+test('saveTasks strips non-cloneable runtime function fields instead of failing flush', t => {
+  const f = fixture(t, 'task-functions', { settings: {}, tasks: [] });
+  store.init(f.file);
+  const errors = [];
+  store.setErrorHandler(error => errors.push(error));
+  store.saveTasks([
+    {
+      id: 'task-1',
+      status: 'downloading',
+      _releaseNetworkSlot: () => {},
+      nested: { ok: true },
+    },
+  ]);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(JSON.parse(fs.readFileSync(f.file, 'utf8')).tasks, [
+    { id: 'task-1', status: 'downloading', nested: { ok: true } },
+  ]);
+});

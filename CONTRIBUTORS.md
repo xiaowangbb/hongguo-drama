@@ -1,5 +1,18 @@
-<!-- 8.6 official release; historical credits retained. -->
+<!-- 9.8 released; historical credits retained. -->
 # 贡献者与问题反馈致谢
+
+## 9.8 弹幕官方表情贡献（2026-12-16）
+
+- **[@whuib](https://github.com/whuib)**：提交 [PR #250](https://github.com/jackotom/hongguo-drama/pull/250)，让时间轴弹幕与本集评论弹幕优先显示红果官方 CDN 表情 PNG，并在加载前或不可用时无抖动回退为系统 Emoji，同时补齐 `[KISS]`、`[求爆更]`、`[求关注]` 等缺项与对应回归测试；合并记录保留其原始提交。
+
+## 9.4 观看进度同步贡献（2026-12-14）
+
+- **[@ekkooo233](https://github.com/ekkooo233)**：提交 [PR #244](https://github.com/jackotom/hongguo-drama/pull/244)，新增默认关闭的红果在线剧集观看进度同步、账号状态显示与相关回归测试。
+
+## 9.0 官方收藏修复致谢（2026-12-10）
+
+- **[@yueguang2](https://github.com/yueguang2)**：提交 [PR #234](https://github.com/jackotom/hongguo-drama/pull/234)，修复新版官方收藏读取、收藏夹合并、JSON POST 签名与 19 位剧号精度问题；合并记录保留其 3 个原始提交。
+- **[@nnname117](https://github.com/nnname117)**：提交 [Issue #232](https://github.com/jackotom/hongguo-drama/issues/232)，提供收藏夹读取失败、整理需求与参考播放器信息。
 
 ## 8.6 社区代码贡献与问题修复致谢（2026-12-05）
 
@@ -164,3 +177,4 @@
 本轮公开查询快照随源码及桌面包保存在 `src/native/community-credits.json`；当前查询未返回的历史贡献继续在本文及NOTICE保留。既有上游、组件和算法作者的署名继续保留在 README、NOTICE、THIRD-PARTY-NOTICES.md 及相应许可文件中。
 
 GitHub 仓库右侧 Contributors 由平台根据实际提交历史生成，无法通过这份名单指定。Issue 反馈者和未采用 PR 的作者在此公开致谢，不伪造提交作者、共同作者或合并记录。
+

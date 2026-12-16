@@ -7,6 +7,7 @@ import { mediaSourceLabel } from './mediaSourcesModel.mjs';
 import { Film, RefreshCw, ExternalLink, Download, Play, Check, X, Search } from './icons';
 import { isSubmitKey, parseEpisodeRange } from './episodeRange';
 import { rememberCatalogTitles } from '../searchHistory';
+import { applyTasteFilter } from './tasteFilter.mjs';
 
 const PAGE_CACHE_TTL_MS = 60_000;
 const LIST_TIMEOUT_MS = 25_000;
@@ -67,6 +68,9 @@ function Browse({ onNavigate, active = true }) {
   const [completion, setCompletion] = useState('all');
   // 按来源评分排序（仅第三方来源、且本页确实有评分时可用）
   const [sortByScore, setSortByScore] = useState(false);
+  const [sortOrder, setSortOrder] = useState('default');
+  const [tasteFilterOn, setTasteFilterOn] = useState(true);
+  const [tastePrefs, setTastePrefs] = useState({ preferTags: [], blockTags: [], dislikedIds: [] });
 
   const [results, setResults] = useState([]);
   const [meta, setMeta] = useState({ total: 0, totalPages: 0, genres: [] });
@@ -295,6 +299,26 @@ function Browse({ onNavigate, active = true }) {
   useEffect(() => {
     loadCategories();
   }, [loadCategories]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const apply = s => {
+      if (!s || typeof s !== 'object' || cancelled) return;
+      const hasPrefer = Object.hasOwn(s, 'taste_prefer_tags');
+      const hasBlock = Object.hasOwn(s, 'taste_block_tags');
+      const hasDisliked = Object.hasOwn(s, 'disliked_series_ids');
+      if (!hasPrefer && !hasBlock && !hasDisliked) return;
+      setTastePrefs(prev => ({
+        preferTags: hasPrefer ? (Array.isArray(s.taste_prefer_tags) ? s.taste_prefer_tags : []) : prev.preferTags,
+        blockTags: hasBlock ? (Array.isArray(s.taste_block_tags) ? s.taste_block_tags : []) : prev.blockTags,
+        dislikedIds: hasDisliked ? (Array.isArray(s.disliked_series_ids) ? s.disliked_series_ids : []) : prev.dislikedIds,
+      }));
+    };
+    window.electronAPI?.getSettings?.().then(apply).catch(() => {});
+    const onSettings = event => apply(event?.detail);
+    window.addEventListener('hongguo-playback-settings', onSettings);
+    return () => { cancelled = true; window.removeEventListener('hongguo-playback-settings', onSettings); };
+  }, []);
 
   useEffect(() => {
     if (!active) return;
@@ -544,8 +568,15 @@ function Browse({ onNavigate, active = true }) {
 
   useDialogKeyboard(active && (!!detail || detailLoading), closeDetail, '.browse-drawer');
 
-// 先按剧集状态筛选，再按评分排序（排序不改变 results 本身，只影响展示顺序）。
-  const filteredResults = completion === 'all' ? results : results.filter((item) => item.completion_status === completion);
+  const hasTasteRules = tastePrefs.preferTags.length > 0 || tastePrefs.blockTags.length > 0 || tastePrefs.dislikedIds.length > 0;
+  // 先按剧集状态筛选，再叠加上游口味偏好与集数排序，最后应用本地“按来源评分”排序（只影响展示顺序）。
+  const filteredResults = useMemo(() => {
+    let list = completion === 'all' ? results : results.filter((item) => item.completion_status === completion);
+    if (tasteFilterOn && hasTasteRules) list = applyTasteFilter(list, tastePrefs);
+    if (sortOrder === 'episodes-desc') list = [...list].sort((a, b) => (Number(b.episode_count) || 0) - (Number(a.episode_count) || 0));
+    else if (sortOrder === 'episodes-asc') list = [...list].sort((a, b) => (Number(a.episode_count) || 9999) - (Number(b.episode_count) || 9999));
+    return list;
+  }, [completion, hasTasteRules, results, sortOrder, tasteFilterOn, tastePrefs]);
   // 只有来源确实给了评分才提供排序；热播榜（hot-* 分类）保持官方热度顺序，
   // 叠一层评分排序会让「榜单第 N 名」与展示顺序自相矛盾。
   const isRankingCategory = source === 'hongguo' && String(category).startsWith('hot-');
@@ -661,8 +692,20 @@ function Browse({ onNavigate, active = true }) {
           <option value="completed">{t("已完结")}</option>
           <option value="ongoing">{t("更新中")}</option>
         </select>
+        <label htmlFor="browse-sort">{t("排序")}</label>
+        <select id="browse-sort" className="input-field" value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}>
+          <option value="default">{t("默认顺序")}</option>
+          <option value="episodes-desc">{t("集数较多")}</option>
+          <option value="episodes-asc">{t("集数精简")}</option>
+        </select>
+        {hasTasteRules && (
+          <label className="browse-taste-toggle">
+            <input type="checkbox" checked={tasteFilterOn} onChange={event => setTasteFilterOn(event.target.checked)} />
+            <span>{t("应用口味偏好过滤")}</span>
+          </label>
+        )}
         <span id="browse-completion-hint">{t("仅筛选当前页；状态未注明的剧集只在“全部”显示。")}</span>
-        {completion !== 'all' && <span role="status">{t("本页 ")}{t(visibleResults.length)} / {t(results.length)}{t(" 部")}</span>}
+        {(completion !== 'all' || (tasteFilterOn && hasTasteRules && visibleResults.length !== results.length)) && <span role="status">{t("本页 ")}{t(visibleResults.length)} / {t(results.length)}{t(" 部")}</span>}
         {/* 评分排序：本页确实有评分时才出现，否则整颗按钮不渲染
             （渲染成禁用态会让用户点不动又不知道原因）。 */}
         {scoreAvailable && (
@@ -679,7 +722,18 @@ function Browse({ onNavigate, active = true }) {
       </div>
       {mobile && <p className="browse-source-note">{t("再点分类或题材可换一批；热播榜保持来源热度顺序。App与官网片单可能不同。")}</p>}
       </FilterContainer>
-      {!loading && !error && results.length > 0 && visibleResults.length === 0 && <div className="browse-filter-empty" role="status"><p>{t("本页没有明确标记为")}{t(completion === 'completed' ? '已完结' : '更新中')}{t("的剧集。")}</p><button className="btn btn-outline" onClick={() => setCompletion('all')}>{t("显示本页全部")}</button></div>}
+      {!loading && !error && results.length > 0 && visibleResults.length === 0 && (
+        <div className="browse-filter-empty" role="status">
+          <p>
+            {completion === 'all' && tasteFilterOn && hasTasteRules
+              ? t('本页剧集均已被口味偏好过滤隐藏。')
+              : completion !== 'all' && tasteFilterOn && hasTasteRules
+                ? t('当前筛选与口味偏好下本页没有可显示的剧集。')
+                : <>{t('本页没有明确标记为')}{t(completion === 'completed' ? '已完结' : '更新中')}{t('的剧集。')}</>}
+          </p>
+          <button className="btn btn-outline" onClick={() => { setCompletion('all'); setTasteFilterOn(false); }}>{t('显示本页全部')}</button>
+        </div>
+      )}
 
       {error && results.length > 0 && <div className="alert alert-error browse-update-error" role="alert">
         <span>{t(error)}</span><button className="btn btn-outline btn-sm" disabled={loading || sourcesLoading} onClick={retryList}>{t("重试")}</button>

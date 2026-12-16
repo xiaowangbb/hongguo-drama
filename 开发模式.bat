@@ -1,6 +1,6 @@
 @echo off
-rem 8.6 official release.
-rem Hongguo Drama 8.6 official release - version metadata: package.json
+rem 9.4 release.
+rem Hongguo Drama 9.4 release - version metadata: package.json
 title ����̾������� - ����ģʽ
 cd /d "%~dp0"
 
@@ -16,3 +16,4 @@ if not exist node_modules (
 )
 
 call npm run dev
+

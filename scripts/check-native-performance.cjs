@@ -54,6 +54,7 @@ function fixture({ web = true, api = false, app = false, blockedVids = [], html 
   return { native: context.module.exports, state, advance: ms => { now += ms; } };
 }
 
+const WEB_ONLY = { sourceOrder: ['web'], strictSourceOrder: true };
 const checks = [
   ['App 源补齐网页缺失分集并复用短缓存', async () => {
     const { native, state } = fixture({ web: false, app: true });
@@ -83,22 +84,22 @@ const checks = [
   }],
   ['播放地址网页优先、并发合并、短期复用', async () => {
     const { native, state } = fixture();
-    const results = await Promise.all([native.fetchPlayUrlSingle('11', '1'), native.fetchPlayUrlSingle('11', '1')]);
+    const results = await Promise.all([native.fetchPlayUrlSingle('11', '1', WEB_ONLY), native.fetchPlayUrlSingle('11', '1', WEB_ONLY)]);
     assert.equal(results[0].source, 'web');
-    await native.fetchPlayUrlSingle('11', '1');
+    await native.fetchPlayUrlSingle('11', '1', WEB_ONLY);
     assert.equal(state.post, 0, '有效网页不应等待 API');
     assert.equal(state.get, 1, '相同播放地址只取一次');
   }],
   ['分集 60 秒、播放地址 30 秒到期刷新', async () => {
     const { native, state, advance } = fixture();
     await native.fetchEpisodeList('1');
-    await native.fetchPlayUrlSingle('11', '1');
+    await native.fetchPlayUrlSingle('11', '1', WEB_ONLY);
     advance(29999);
     await native.fetchEpisodeList('1');
-    await native.fetchPlayUrlSingle('11', '1');
+    await native.fetchPlayUrlSingle('11', '1', WEB_ONLY);
     assert.equal(state.get, 3, '未到期不重复访问');
     advance(2);
-    await native.fetchPlayUrlSingle('11', '1');
+    await native.fetchPlayUrlSingle('11', '1', WEB_ONLY);
     assert.equal(state.get, 4, '播放地址到期后刷新');
     advance(30000);
     await native.fetchEpisodeList('1');
