@@ -38,16 +38,17 @@ test('季目录与文件名遵循 SxxEyyy 规范', () => {
   assert.equal(seasonNumber(0), 1);
   assert.equal(seasonNumber(null), 1);
   assert.equal(seasonEpisodeFilename(1, 1), 'S01E001.mp4');
-  assert.equal(seasonEpisodeFilename(2, 13, '问心'), 'S02E013 问心.mp4');
+  // 默认不拼接集标题（红果部分剧集把简介当标题返回，会生成错误长文件名）
+  assert.equal(seasonEpisodeFilename(2, 13, '问心'), 'S02E013.mp4');
   assert.equal(seasonEpisodeFilename(1, 7, ''), 'S01E007.mp4');
   // 集数补零到 3 位
   assert.equal(seasonEpisodeFilename(1, 125), 'S01E125.mp4');
   // 去重后缀保留在扩展名前
   assert.equal(seasonEpisodeFilename(1, 1, '', '-a1b2c3d4'), 'S01E001-a1b2c3d4.mp4');
-  // 非法字符被替换为间隔号
-  assert.equal(seasonEpisodeFilename(1, 2, '问:心/传'), 'S01E002 问·心·传.mp4');
+  // 显式要求时才拼接并整理集标题
+  assert.equal(seasonEpisodeFilename(1, 2, '问:心/传', '', 255, { includeTitle: true }), 'S01E002 问·心·传.mp4');
   // 超长标题被截断且以 .mp4 结尾
-  const long = seasonEpisodeFilename(1, 1, '很长的标题'.repeat(60));
+  const long = seasonEpisodeFilename(1, 1, '很长的标题'.repeat(60), '', 255, { includeTitle: true });
   assert.ok(Buffer.byteLength(long, 'utf8') <= 255);
   assert.ok(long.startsWith('S01E001 '));
   assert.ok(long.endsWith('.mp4'));

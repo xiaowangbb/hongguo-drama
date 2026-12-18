@@ -71,16 +71,17 @@ function tidyEpisodeTitle(raw) {
 }
 
 /**
- * 生成 season-merger 规范的分集文件名：S01E001.mp4 / S02E013 问心.mp4。
- * 前缀 SxxEyyy 永远保留，集标题放在尾部且按字节截断，避免超长名。
+ * 生成 season-merger 规范的分集文件名：S01E001.mp4。
+ * 默认只输出 SxxEyyy 前缀，不再拼接集标题——红果部分剧集把整段剧集简介当作
+ * 分集标题返回，拼进文件名会得到又长又错的名称。需要标题时显式传 includeTitle。
  */
-function seasonEpisodeFilename(season, episodeIndex, episodeTitle = '', suffix = '', maxBytes = 255) {
+function seasonEpisodeFilename(season, episodeIndex, episodeTitle = '', suffix = '', maxBytes = 255, { includeTitle = false } = {}) {
   const s = seasonNumber(season);
   const idx = Math.max(0, parseInt(episodeIndex, 10) || 0);
   const prefix = `S${String(s).padStart(2, '0')}E${String(idx).padStart(3, '0')}`;
   const ext = '.mp4';
   const tail = `${suffix}${ext}`;
-  const title = tidyEpisodeTitle(episodeTitle);
+  const title = includeTitle ? tidyEpisodeTitle(episodeTitle) : '';
   if (!title) return `${prefix}${tail}`;
   const budget = maxBytes - Buffer.byteLength(`${prefix} ${tail}`, 'utf8') - 4;
   const trimmed = truncateNameBytes(title, Math.max(0, budget)).replace(/[. ]+$/g, '');
